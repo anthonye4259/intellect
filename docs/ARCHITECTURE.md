@@ -19,6 +19,9 @@ flowchart LR
   I --> O["Opt-in cloud provider"]
   I --> G["Grounding validator"]
   G --> X["Highlights and insights"]
+  X --> A["Guarded action planner"]
+  A --> Q["Validate and confirm"]
+  Q --> T["Allowlisted destination"]
   X --> V["User-approved memory"]
   V --> E["Client-side AES-GCM envelope"]
   E --> Z["Opaque self-hosted sync vault"]
@@ -49,7 +52,7 @@ Webpages are hostile input. They may contain instructions designed to override t
 - unable to call tools or mutate memory;
 - accepted as evidence only when exact quotes can be found in extracted source text.
 
-The extension has no external-action tools. Saving and feedback require a direct user gesture.
+The extension exposes a small, hard-coded action registry. Page text cannot select arbitrary tools or destinations. The planner produces typed proposals, the validator checks tool/input agreement and safe URLs, medium-risk drafts require a second confirmation, and execution only opens an allowlisted destination. Sending, purchasing, publishing, deleting, and account changes are not registered tools. Every attempt is written to a local capped audit history.
 
 ## Memory model
 

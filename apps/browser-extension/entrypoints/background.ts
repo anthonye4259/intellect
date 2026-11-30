@@ -1,4 +1,10 @@
 import {
+  authorizeAction,
+  buildActionDestination,
+  createActionLogEntry,
+  planAgentActions,
+} from '@intellect/action-engine';
+import {
   analyzePage,
   createAnalysisCacheKey,
   explainSelection,
@@ -16,10 +22,13 @@ import { IndexedDbVectorMemory } from '../lib/vector-memory';
 import { syncIfConnected } from '../lib/sync';
 import {
   ChromeStorageStore,
+  clearActionLog,
+  getActionLog,
   getCachedAnalysis,
   getDailyUsage,
   getProviderSettings,
   getSettings,
+  recordActionLog,
   recordUsage,
   setCachedAnalysis,
 } from '../lib/storage';
@@ -45,6 +54,63 @@ async function sendToActiveTab(command: ContentCommand): Promise<void> {
 }
 
 async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> {
+  if (request.type === 'GET_ACTION_LOG') {
+    return { ok: true, actionLog: await getActionLog() };
+  }
+
+  if (request.type === 'CLEAR_ACTION_LOG') {
+    await clearActionLog();
+    return { ok: true, message: 'Action history cleared.' };
+  }
+
+  if (request.type === 'PLAN_ACTIONS') {
+    const settings = await getSettings();
+    if (!settings.agentEnabled) {
+      return { ok: false, error: 'Agent actions are paused in settings.', code: 'AGENT_PAUSED' };
+    }
+    return { ok: true, actions: planAgentActions(request.context) };
+  }
+
+  if (request.type === 'EXECUTE_ACTION') {
+    const settings = await getSettings();
+    if (!settings.agentEnabled) {
+      return { ok: false, error: 'Agent actions are paused in settings.', code: 'AGENT_PAUSED' };
+    }
+    const permission = authorizeAction(request.action, request.confirmed);
+    if (!permission.ok) {
+      const rejected = createActionLogEntry(
+        request.action,
+        'rejected',
+        permission.error ?? 'Action rejected.',
+      );
+      await recordActionLog(rejected);
+      return { ok: false, error: rejected.message, code: 'ACTION_REJECTED' };
+    }
+
+    try {
+      const destination = buildActionDestination(request.action);
+      await chrome.tabs.create({ url: destination, active: true });
+      const completed = createActionLogEntry(
+        request.action,
+        'completed',
+        request.action.requiresConfirmation
+          ? 'Opened a reviewable draft. Nothing was sent or saved automatically.'
+          : 'Opened the requested page.',
+        destination,
+      );
+      await recordActionLog(completed);
+      return { ok: true, execution: completed };
+    } catch (error) {
+      const failed = createActionLogEntry(
+        request.action,
+        'failed',
+        error instanceof Error ? error.message : 'The action failed.',
+      );
+      await recordActionLog(failed);
+      return { ok: false, error: failed.message, code: 'ACTION_FAILED' };
+    }
+  }
+
   if (request.type === 'SAVE_INSIGHT') {
     await memory.saveInsight(request.insight);
     await semanticMemory.sync(await memory.exportAll());

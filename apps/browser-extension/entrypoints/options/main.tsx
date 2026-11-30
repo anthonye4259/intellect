@@ -3,6 +3,7 @@ import { Button, Card, LogoMark, Spinner } from '@intellect/shared-ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProviderId } from '@intellect/model-providers';
+import type { ActionLogEntry } from '@intellect/action-engine';
 import { sendRuntimeMessage } from '../../lib/messages';
 import { requestRequiredOrigins, revokeAllOptionalOrigins, syncPassiveContentRegistration } from '../../lib/permissions';
 import { IndexedDbVectorMemory } from '../../lib/vector-memory';
@@ -32,7 +33,7 @@ import {
 } from '../../lib/storage';
 import './style.css';
 
-type Tab = 'profile' | 'intelligence' | 'privacy' | 'memory' | 'sync';
+type Tab = 'profile' | 'intelligence' | 'actions' | 'privacy' | 'memory' | 'sync';
 const memory = new PersonalMemoryRepository(new ChromeStorageStore());
 const semanticMemory = new IndexedDbVectorMemory();
 const PROVIDER_LABELS: Record<ProviderId, string> = {
@@ -82,6 +83,7 @@ function App() {
   const [insights, setInsights] = useState<SavedInsight[]>([]);
   const [records, setRecords] = useState<MemoryRecord[]>([]);
   const [usage, setUsage] = useState<DailyUsage>();
+  const [actionLog, setActionLog] = useState<ActionLogEntry[]>([]);
   const [onboardingText, setOnboardingText] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [rememberKey, setRememberKey] = useState(false);
@@ -119,6 +121,15 @@ function App() {
         setRememberSync(configuration.rememberCredentials);
       }
     });
+  }, []);
+
+  const refreshActionLog = async () => {
+    const response = await sendRuntimeMessage({ type: 'GET_ACTION_LOG' });
+    if (response.ok && 'actionLog' in response) setActionLog(response.actionLog);
+  };
+
+  useEffect(() => {
+    void refreshActionLog();
   }, []);
 
   useEffect(() => {
@@ -338,6 +349,20 @@ function App() {
     });
   };
 
+  const saveAgentSetting = async (enabled: boolean) => {
+    await saveSettings({ ...settings, agentEnabled: enabled });
+    setSettings(await getSettings());
+    setNotice({ tone: 'success', text: enabled ? 'Guarded agent actions enabled.' : 'Agent actions paused.' });
+  };
+
+  const clearAgentHistory = async () => {
+    const response = await sendRuntimeMessage({ type: 'CLEAR_ACTION_LOG' });
+    if (response.ok) {
+      setActionLog([]);
+      setNotice({ tone: 'success', text: 'Local action history cleared.' });
+    }
+  };
+
   if (busy || !profile) return <div className="loading-page"><Spinner label="Opening your private workspace" /></div>;
 
   return (
@@ -345,9 +370,9 @@ function App() {
       <aside className="sidebar">
         <div className="brand"><LogoMark size={36} /><div><strong>Intellect</strong><span>Personal AI</span></div></div>
         <nav aria-label="Settings sections">
-          {(['profile', 'intelligence', 'privacy', 'memory', 'sync'] as Tab[]).map((item) => (
+          {(['profile', 'intelligence', 'actions', 'privacy', 'memory', 'sync'] as Tab[]).map((item) => (
             <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>
-              <span aria-hidden="true">{item === 'profile' ? '○' : item === 'intelligence' ? '◇' : item === 'privacy' ? '□' : item === 'sync' ? '↕' : '⌁'}</span>
+              <span aria-hidden="true">{item === 'profile' ? '○' : item === 'intelligence' ? '◇' : item === 'actions' ? '→' : item === 'privacy' ? '□' : item === 'sync' ? '↕' : '⌁'}</span>
               {item[0]?.toUpperCase()}{item.slice(1)}
             </button>
           ))}
@@ -428,6 +453,24 @@ function App() {
               <div className="form-grid compact"><Field label="Maximum cloud calls per day"><input type="number" min="1" max="500" value={settings.maxModelCallsPerDay} onChange={(event) => setSettings((current) => ({ ...current, maxModelCallsPerDay: Number(event.target.value) }))} /></Field><Field label="Maximum source characters"><input type="number" min="2000" max="50000" step="1000" value={settings.maxSourceCharacters} onChange={(event) => setSettings((current) => ({ ...current, maxSourceCharacters: Number(event.target.value) }))} /></Field></div>
               {usage && <div className="usage-line"><span>Today</span><strong>{usage.calls} cloud calls</strong><span>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</span></div>}
             </Card>
+          </section>
+        )}
+
+        {tab === 'actions' && (
+          <section>
+            <div className="page-heading"><div><p className="eyebrow">Guarded agency</p><h1>It can act—without taking control.</h1><p>Planning runs locally with no key. Every tool is allowlisted, every account draft requires review, and every attempt is recorded on this device.</p></div><Button variant="secondary" onClick={() => void refreshActionLog()}>Refresh history</Button></div>
+            <Card>
+              <div className="card-heading"><div><h2>Agent actions</h2><p>Available now: open a source, research a topic, prepare an email draft, or prepare a calendar event.</p></div><span className={`status-pill ${settings.agentEnabled ? 'ready' : ''}`}>{settings.agentEnabled ? 'Enabled' : 'Paused'}</span></div>
+              <Toggle checked={settings.agentEnabled} onChange={(enabled) => void saveAgentSetting(enabled)} label="Enable guarded actions" description="Actions appear in the webpage insight panel. Drafts always stop for confirmation." />
+            </Card>
+            <div className="privacy-principles">
+              <div><span>01</span><strong>Plan locally</strong><p>The first release uses deterministic planning, so it works before you add any model key.</p></div>
+              <div><span>02</span><strong>Review account actions</strong><p>Email and calendar tools only open prefilled drafts after a second click.</p></div>
+              <div><span>03</span><strong>No irreversible tools</strong><p>Sending, purchasing, publishing, deleting, and changing account settings are unavailable.</p></div>
+            </div>
+            <div className="section-title"><div><h2>Local action history</h2><p>The latest 100 attempts are kept in this browser.</p></div></div>
+            {actionLog.length === 0 ? <Card className="empty-memory compact-empty"><span>→</span><h2>No actions yet</h2><p>Open Intellect on a webpage, choose Plan actions, then select an allowlisted action.</p></Card> : <div className="action-log">{actionLog.map((entry) => <Card key={entry.id}><div><span className="insight-date">{new Date(entry.createdAt).toLocaleString()} · {entry.risk} risk</span><h3>{entry.title}</h3><p>{entry.message}</p></div><span className={`status-pill ${entry.status === 'completed' ? 'ready' : ''}`}>{entry.status}</span></Card>)}</div>}
+            {actionLog.length > 0 && <div className="bottom-actions"><Button variant="quiet" onClick={() => void clearAgentHistory()}>Clear action history</Button></div>}
           </section>
         )}
 

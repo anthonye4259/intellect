@@ -8,10 +8,12 @@ import {
   DEFAULT_SITE_ACCESS_POLICY,
   type SiteAccessPolicy,
 } from '@intellect/privacy';
+import type { ActionLogEntry } from '@intellect/action-engine';
 
 export interface AppSettings {
   version: 1;
   assistantEnabled: boolean;
+  agentEnabled: boolean;
   autoAnalyze: boolean;
   passiveHighlights: boolean;
   attentionMode: 'quiet' | 'assist' | 'focus';
@@ -34,10 +36,12 @@ const SETTINGS_KEY = 'intellect.settings.v1';
 const PROVIDER_KEYS_KEY = 'intellect.provider-keys.v1';
 const DAILY_USAGE_KEY = 'intellect.usage.v1';
 const CACHE_KEY = 'intellect.analysis-cache.v1';
+const ACTION_LOG_KEY = 'intellect.action-log.v1';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   version: 1,
   assistantEnabled: true,
+  agentEnabled: true,
   autoAnalyze: false,
   passiveHighlights: true,
   attentionMode: 'assist',
@@ -191,4 +195,18 @@ export async function setCachedAnalysis<T>(key: string, value: T): Promise<void>
 
 export async function clearAnalysisCache(): Promise<void> {
   await chrome.storage.local.remove(CACHE_KEY);
+}
+
+export async function getActionLog(): Promise<ActionLogEntry[]> {
+  const result = await chrome.storage.local.get(ACTION_LOG_KEY);
+  return (result[ACTION_LOG_KEY] as ActionLogEntry[] | undefined) ?? [];
+}
+
+export async function recordActionLog(entry: ActionLogEntry): Promise<void> {
+  const existing = await getActionLog();
+  await chrome.storage.local.set({ [ACTION_LOG_KEY]: [entry, ...existing].slice(0, 100) });
+}
+
+export async function clearActionLog(): Promise<void> {
+  await chrome.storage.local.remove(ACTION_LOG_KEY);
 }

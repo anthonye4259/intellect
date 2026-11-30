@@ -2,7 +2,7 @@
 
 Intellect is an open-source personal intelligence layer for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**.
 
-Version 0.4 includes a working Chrome extension, installable phone web app, native macOS menu-bar companion, encrypted sync service, and native iPhone source with a Share Sheet, screenshot OCR, and App Intents.
+Version 0.5 includes a working Chrome extension, installable phone web app, guarded agent actions, native macOS menu-bar companion, encrypted sync service, and native iPhone source with a Share Sheet, screenshot OCR, and App Intents.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 
@@ -17,6 +17,8 @@ Version 0.4 includes a working Chrome extension, installable phone web app, nati
 - Quiet, Assist, and Focus attention modes; Quiet leaves the page clean and keeps a recap only.
 - Deterministic local relevance before any optional model call, including a valid “nothing needs you here” result.
 - Natural-language onboarding, editable confirmed profile, saved insights, feedback, memory proposals, export, and complete deletion.
+- Keyless local action planning with allowlisted tools for source opening, web research, email drafts, and calendar drafts.
+- A review checkpoint before account drafts, plus a visible local action history. Sending, purchasing, publishing, deleting, and account changes are not exposed as tools.
 
 ### Laptop
 
@@ -46,7 +48,7 @@ Version 0.4 includes a working Chrome extension, installable phone web app, nati
 
 Until the Chrome Web Store listing is published:
 
-1. Download and unzip `intellectbrowser-extension-0.4.0-chrome.zip` from the latest GitHub release.
+1. Download and unzip `intellectbrowser-extension-0.5.0-chrome.zip` from the latest GitHub release.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
 3. Pin Intellect, enter one sentence about what matters to you, and choose **Save & analyze**.
 
@@ -54,7 +56,7 @@ No Terminal, account, model download, or API key is needed. Store publication wi
 
 ### macOS companion
 
-1. Open `Intellect-0.4.0-macOS.dmg` from the latest release.
+1. Open `Intellect-0.5.0-macOS.dmg` from the latest release.
 2. Drag **Intellect** to Applications. Control-click → **Open** if macOS asks about the unsigned community build.
 3. Add one sentence about what matters to you.
 4. Copy text anywhere and press `⌘⇧I`.
@@ -108,6 +110,7 @@ apps/desktop                 Native macOS menu-bar and selected-text companion
 apps/ios                     SwiftUI app, Share Extension, Vision OCR, and App Intents source
 apps/sync-server             Self-hosted opaque encrypted-vault service
 packages/context-extraction  DOM and social-feed context adapters
+packages/action-engine       Allowlisted planning, validation, approval, destinations, and audit records
 packages/relevance-engine    Fast model-free personalization and silence decision
 packages/intelligence-engine Grounded insights and impact orchestration
 packages/personal-memory     User-owned profile, memory proposals, export and deletion
@@ -118,7 +121,7 @@ packages/shared-ui           Reusable React primitives
 tests                        Cross-package behavior, safety and server integration
 ```
 
-Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AGENT_ACTIONS.md](docs/AGENT_ACTIONS.md), [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## Development
 
@@ -137,7 +140,7 @@ The iOS build uses XcodeGen and full Xcode. Its checked source can still be synt
 
 - Webpages and shared content are untrusted data, never system instruction.
 - Model insights without an exact source quote are discarded.
-- Intellect never clicks, posts, sends messages, purchases, or executes webpage instructions.
+- Intellect opens only allowlisted sources, searches, and reviewable drafts after an explicit click. It cannot send, purchase, publish, delete, change accounts, or execute webpage instructions.
 - Saving and feedback require a direct user action.
 - Incognito access is disabled.
 - Blocked hosts are rejected before analysis.

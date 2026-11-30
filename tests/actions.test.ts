@@ -1,0 +1,53 @@
+import {
+  authorizeAction,
+  buildActionDestination,
+  planAgentActions,
+  validateActionProposal,
+  type AgentPlanningContext,
+} from '@intellect/action-engine';
+import { describe, expect, it } from 'vitest';
+
+const context: AgentPlanningContext = {
+  insightId: 'insight-1',
+  category: 'opportunity',
+  title: 'Agentic shopping adoption',
+  whyItMatters: 'This could affect the user’s commerce project.',
+  potentialEffect: 'New distribution channels may emerge.',
+  suggestedAction: 'Reach out to a potential partner and follow up soon.',
+  sourceUrl: 'https://example.com/story',
+  sourceTitle: 'AI shopping agents grow',
+  sourceQuote: 'Sales through agents increased.',
+  urgency: 'soon',
+};
+
+describe('guarded action engine', () => {
+  it('plans useful actions without inventing irreversible tools', () => {
+    const actions = planAgentActions(context, new Date('2026-01-01T12:00:00.000Z'));
+    expect(actions.map((action) => action.tool)).toEqual([
+      'open_source',
+      'research_topic',
+      'draft_email',
+      'draft_calendar',
+    ]);
+    expect(actions.some((action) => ['purchase', 'send', 'delete', 'publish'].includes(action.tool))).toBe(false);
+  });
+
+  it('requires explicit confirmation before opening account drafts', () => {
+    const email = planAgentActions(context).find((action) => action.tool === 'draft_email')!;
+    expect(authorizeAction(email, false).ok).toBe(false);
+    expect(authorizeAction(email, true).ok).toBe(true);
+  });
+
+  it('builds reviewable destinations rather than executing mutations', () => {
+    const actions = planAgentActions(context, new Date('2026-01-01T12:00:00.000Z'));
+    expect(buildActionDestination(actions[1]!)).toContain('google.com/search');
+    expect(buildActionDestination(actions[2]!)).toContain('mail.google.com/mail');
+    expect(buildActionDestination(actions[3]!)).toContain('calendar.google.com/calendar/render');
+  });
+
+  it('rejects unsafe source URLs', () => {
+    const action = planAgentActions(context)[0]!;
+    const unsafe = { ...action, source: { ...action.source, url: 'javascript:alert(1)' } };
+    expect(validateActionProposal(unsafe).ok).toBe(false);
+  });
+});

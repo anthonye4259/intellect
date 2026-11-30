@@ -1,4 +1,4 @@
-const CACHE = 'intellect-mobile-v1';
+const CACHE = 'intellect-mobile-v2';
 const ROOT = new URL('./', self.location).toString();
 
 self.addEventListener('install', (event) => {

@@ -5,6 +5,7 @@ import {
   type ExtractedPageContext,
 } from '@intellect/context-extraction';
 import type { AnalysisResult, PersonalizedInsight } from '@intellect/intelligence-engine';
+import type { AgentActionProposal } from '@intellect/action-engine';
 import type { SavedInsight } from '@intellect/personal-memory';
 import { mayAnalyzeUrl } from '@intellect/privacy';
 import type { ContentCommand, RuntimeResponse } from '../lib/messages';
@@ -66,6 +67,13 @@ const CSS = `
   .ia-card p { margin: 8px 0; color: #5c544b; }
   .ia-quote { border-left: 2px solid #d6b78f; padding-left: 10px; color: #7a6e63 !important; font: italic 12px/1.5 ui-serif, Georgia, serif; }
   .ia-action { color: #4a4138 !important; font-size: 12px; background: #f5f1ea; border-radius: 9px; padding: 8px 9px; }
+  .ia-agent { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(90,72,52,.11); }
+  .ia-agent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; color: #655b51; font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: .07em; }
+  .ia-agent-item { border: 1px solid rgba(90,72,52,.12); border-radius: 11px; padding: 9px; margin-top: 7px; background: #fbf8f3; }
+  .ia-agent-item strong { display: block; color: #332d27; font-size: 12px; }
+  .ia-agent-item p { margin: 3px 0 8px; font-size: 11px; }
+  .ia-risk { font-size: 9px; color: #7a6d61; }
+  .ia-agent-confirm { padding: 8px; margin-top: 7px; border-radius: 8px; background: #fff1d9; color: #6d4b24; font-size: 10px; }
   .ia-impact { color: #38312b !important; border-left: 3px solid #b87935; padding: 8px 10px; background: #fbf4e9; border-radius: 0 9px 9px 0; }
   .ia-meta { display: flex; flex-wrap: wrap; gap: 5px; margin: 9px 0; }
   .ia-meta span { border-radius: 999px; padding: 3px 7px; background: #eee8df; color: #6d6258; font-size: 9px; }
@@ -96,6 +104,7 @@ const CSS = `
     .ia-score { background: conic-gradient(#c99356 var(--score), #47413b 0); } .ia-score::before { background: #1c1a17; }
     .ia-card { background: #24211e; border-color: rgba(255,255,255,.09); box-shadow: none; }
     .ia-quote { color: #b7ada2 !important; } .ia-action, .ia-status { color: #c2b8ad !important; background: #312d29; }
+    .ia-agent { border-color: rgba(255,255,255,.08); } .ia-agent-item { background: #2d2925; border-color: rgba(255,255,255,.08); } .ia-agent-item strong { color: #eee8e0; } .ia-agent-confirm { background: #463721; color: #f0d5ad; }
     .ia-impact { color: #ddd3c8 !important; background: #302a24; } .ia-meta span { background: #39332e; color: #c9beb3; }
     .ia-button { background: #eee7dd; color: #201d19; } .ia-button.secondary { background: #37322d; color: #d6cdc3; }
     .ia-empty-icon { background: #302c27; } .ia-divider { background: rgba(255,255,255,.08); }
@@ -335,6 +344,77 @@ export default defineContentScript({
     };
 
     const bindResultActions = (result: AnalysisResult) => {
+      const renderActionPlan = (host: HTMLElement, actions: AgentActionProposal[]) => {
+        if (!actions.length) {
+          host.innerHTML = '<div class="ia-status">No safe actions are available for this insight.</div>';
+          return;
+        }
+        host.innerHTML = `<div class="ia-agent-head"><span>Agent plan</span><span>Local · allowlisted</span></div>${actions.map((action, index) => `
+          <div class="ia-agent-item" data-action-index="${index}">
+            <strong>${escapeHtml(action.title)}</strong>
+            <p>${escapeHtml(action.description)}</p>
+            <div class="ia-row"><span class="ia-risk">${escapeHtml(action.risk)} risk</span><button class="ia-button secondary" data-action-open="${index}">${action.requiresConfirmation ? 'Review' : 'Do it'}</button></div>
+            <div data-action-confirm></div>
+          </div>`).join('')}`;
+
+        host.querySelectorAll<HTMLButtonElement>('[data-action-open]').forEach((button) => {
+          button.addEventListener('click', async () => {
+            const action = actions[Number(button.dataset.actionOpen)];
+            if (!action) return;
+            const item = button.closest<HTMLElement>('.ia-agent-item');
+            const confirmation = item?.querySelector<HTMLElement>('[data-action-confirm]');
+            if (action.requiresConfirmation && button.dataset.confirmed !== 'true') {
+              button.dataset.confirmed = 'true';
+              button.textContent = 'Open draft';
+              if (confirmation) confirmation.innerHTML = '<div class="ia-agent-confirm">Review checkpoint: this opens a prefilled draft. Intellect will not send, save, purchase, publish, or delete anything.</div>';
+              return;
+            }
+            button.disabled = true;
+            button.textContent = 'Opening…';
+            const response = await sendRuntimeMessage({
+              type: 'EXECUTE_ACTION',
+              action,
+              confirmed: button.dataset.confirmed === 'true',
+            });
+            if (response.ok && 'execution' in response) {
+              button.textContent = 'Opened';
+              if (confirmation) confirmation.innerHTML = `<div class="ia-status">${escapeHtml(response.execution.message)}</div>`;
+            } else {
+              button.disabled = false;
+              button.textContent = 'Try again';
+              if (confirmation) confirmation.innerHTML = `<div class="ia-status warning">${escapeHtml(response.ok ? 'Unexpected response.' : response.error)}</div>`;
+            }
+          });
+        });
+      };
+
+      body.querySelectorAll<HTMLButtonElement>('[data-agent-plan]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const insight = result.insights.find((item) => item.id === button.dataset.agentPlan);
+          const host = button.closest<HTMLElement>('.ia-card')?.querySelector<HTMLElement>('[data-agent-host]');
+          if (!insight || !host) return;
+          button.disabled = true;
+          button.textContent = 'Planning…';
+          const response = await sendRuntimeMessage({
+            type: 'PLAN_ACTIONS',
+            context: {
+              insightId: insight.id,
+              category: insight.category,
+              title: insight.title,
+              whyItMatters: insight.whyItMatters,
+              potentialEffect: insight.potentialEffect,
+              ...(insight.suggestedAction ? { suggestedAction: insight.suggestedAction } : {}),
+              sourceUrl: location.href,
+              sourceTitle: document.title,
+              sourceQuote: insight.sourceQuote,
+              urgency: insight.urgency,
+            },
+          });
+          button.textContent = response.ok && 'actions' in response ? 'Plan ready' : 'Try again';
+          if (response.ok && 'actions' in response) renderActionPlan(host, response.actions);
+          else host.innerHTML = `<div class="ia-status warning">${escapeHtml(response.ok ? 'Unexpected response.' : response.error)}</div>`;
+        });
+      });
       body.querySelectorAll<HTMLButtonElement>('[data-save]').forEach((button) => {
         button.addEventListener('click', async () => {
           const insight = result.insights.find((item) => item.id === button.dataset.save);
@@ -381,7 +461,8 @@ export default defineContentScript({
             <p class="ia-quote">“${escapeHtml(insight.sourceQuote)}”</p>
             ${insight.suggestedAction ? `<p class="ia-action"><strong>What you could do:</strong> ${escapeHtml(insight.suggestedAction)}</p>` : ''}
             <details class="ia-confidence"><summary>${Math.round(insight.confidence * 100)}% confidence</summary><p>${escapeHtml(insight.confidenceReason)}</p></details>
-            <div class="ia-row"><button class="ia-button secondary" data-save="${escapeHtml(insight.id)}">Save</button><button class="ia-button ghost" data-feedback="useful" data-id="${escapeHtml(insight.id)}" aria-label="Useful insight">Useful</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not for me</button></div>
+            <div class="ia-row"><button class="ia-button" data-agent-plan="${escapeHtml(insight.id)}">Plan actions</button><button class="ia-button secondary" data-save="${escapeHtml(insight.id)}">Save</button><button class="ia-button ghost" data-feedback="useful" data-id="${escapeHtml(insight.id)}" aria-label="Useful insight">Useful</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not for me</button></div>
+            <div class="ia-agent" data-agent-host></div>
           </article>`,
         )
         .join('');

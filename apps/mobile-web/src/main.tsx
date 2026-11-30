@@ -1,6 +1,14 @@
 import type { ExtractedPageContext, ExtractedPassage } from '@intellect/context-extraction';
 import { analyzePage, type AnalysisResult, type PersonalizedInsight } from '@intellect/intelligence-engine';
 import {
+  authorizeAction,
+  buildActionDestination,
+  createActionLogEntry,
+  planAgentActions,
+  type ActionLogEntry,
+  type AgentActionProposal,
+} from '@intellect/action-engine';
+import {
   parseNaturalLanguageProfile,
   PersonalMemoryRepository,
   type KeyValueStore,
@@ -40,6 +48,7 @@ interface MobileSyncConfiguration {
 }
 
 const SYNC_KEY = 'intellect.mobile.sync.v1';
+const ACTION_LOG_KEY = 'intellect.mobile.action-log.v1';
 
 class LocalStorageStore implements KeyValueStore {
   async get<T>(key: string): Promise<T | undefined> {
@@ -202,6 +211,61 @@ function sharedContext(text: string, urlValue: string, sharedTitle: string): Ext
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+}
+
+function recordMobileAction(entry: ActionLogEntry): void {
+  let current: ActionLogEntry[] = [];
+  try { current = JSON.parse(localStorage.getItem(ACTION_LOG_KEY) ?? '[]') as ActionLogEntry[]; } catch { current = []; }
+  localStorage.setItem(ACTION_LOG_KEY, JSON.stringify([entry, ...current].slice(0, 100)));
+}
+
+function AgentActions({ insight, sourceUrl, sourceTitle }: { insight: PersonalizedInsight; sourceUrl: string; sourceTitle: string }) {
+  const [actions, setActions] = useState<AgentActionProposal[]>();
+
+  const plan = () => {
+    setActions(planAgentActions({
+      insightId: insight.id,
+      category: insight.category,
+      title: insight.title,
+      whyItMatters: insight.whyItMatters,
+      potentialEffect: insight.potentialEffect,
+      ...(insight.suggestedAction ? { suggestedAction: insight.suggestedAction } : {}),
+      sourceUrl: sourceUrl || 'https://shared.local/',
+      sourceTitle: sourceTitle || 'Shared content',
+      sourceQuote: insight.sourceQuote,
+      urgency: insight.urgency,
+    }));
+  };
+
+  const execute = (action: AgentActionProposal) => {
+    const confirmed = !action.requiresConfirmation || window.confirm(
+      `${action.description}\n\nIntellect will only open a draft. Nothing will be sent or saved automatically.`,
+    );
+    const permission = authorizeAction(action, confirmed);
+    if (!permission.ok) {
+      recordMobileAction(createActionLogEntry(action, 'rejected', permission.error ?? 'Action rejected.'));
+      return;
+    }
+    try {
+      const destination = buildActionDestination(action);
+      window.open(destination, '_blank', 'noopener,noreferrer');
+      recordMobileAction(createActionLogEntry(
+        action,
+        'completed',
+        action.requiresConfirmation ? 'Opened a reviewable draft.' : 'Opened the requested page.',
+        destination,
+      ));
+    } catch (error) {
+      recordMobileAction(createActionLogEntry(action, 'failed', error instanceof Error ? error.message : 'Action failed.'));
+    }
+  };
+
+  return <div className="agent-actions">
+    {!actions ? <button className="agent-plan" onClick={plan}>✦ Plan actions</button> : <>
+      <div className="agent-label"><span>Agent plan</span><small>Local · no key</small></div>
+      {actions.map((action) => <button key={action.id} className="agent-action" onClick={() => execute(action)}><span><strong>{action.title}</strong><small>{action.description}</small></span><b>{action.requiresConfirmation ? 'Review' : 'Do it'} →</b></button>)}
+    </>}
+  </div>;
 }
 
 function App() {
@@ -373,6 +437,7 @@ function App() {
                 <div className="impact"><small>Why it noticed this</small><p>{insight.whyItMatters}</p></div>
                 <div className="impact effect"><small>How this could affect you</small><p>{insight.potentialEffect}</p></div>
                 {insight.suggestedAction && <div className="next-step"><small>Possible next step</small><p>{insight.suggestedAction}</p></div>}
+                <AgentActions insight={insight} sourceUrl={sourceUrl} sourceTitle={sourceTitle} />
                 <div className="insight-actions"><button className="secondary" disabled={insights.some((saved) => saved.id === insight.id)} onClick={() => void saveInsight(insight)}>{insights.some((saved) => saved.id === insight.id) ? 'Saved' : 'Save signal'}</button>{sourceUrl && <a href={sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}</div>
               </article>)}
               <button className="new-analysis" onClick={() => setAnalysis(undefined)}>＋ Analyze something else</button>

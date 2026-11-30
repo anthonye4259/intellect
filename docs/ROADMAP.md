@@ -1,6 +1,6 @@
 # Roadmap
 
-## Shipped in source — v0.4
+## Shipped in source — v0.5
 
 - [x] Local-first Chrome extension with one-sentence onboarding and no required model.
 - [x] Exact source grounding, quiet results, impact summaries, saved intelligence, and explicit memory proposals.
@@ -13,6 +13,8 @@
 - [x] Installable offline phone PWA with Android Share Target, saved feed, and sync.
 - [x] Native universal Intel/Apple Silicon macOS menu-bar app with clipboard and user-invoked selected-text analysis.
 - [x] Native iOS source with SwiftUI, Share Extension, screenshot OCR, App Intents, and tests.
+- [x] Keyless guarded action engine with deterministic plans, allowlisted tools, review checkpoints, and local audit history.
+- [x] Browser and phone actions for opening sources, researching topics, and preparing email/calendar drafts without silently submitting them.
 - [x] GitHub CI for TypeScript, macOS compilation, iOS project compilation, Pages, and tagged releases.
 
 ## Publisher and infrastructure work
@@ -27,6 +29,7 @@
 
 ## Next engineering priorities
 
+- [ ] Add signed OAuth connectors one at a time, with granular scopes, previews, revocation, and per-tool evaluation before any direct account mutation is considered.
 - [ ] Reuse the browser extension as a packaged Safari Web Extension after signed iOS/macOS containers are available.
 - [ ] Add encrypted sync to the native Mac and native iOS clients; browser and PWA sync are the current interoperable pair.
 - [ ] Add a user-controlled daily/weekly Quiet recap with local notifications.

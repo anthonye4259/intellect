@@ -30,6 +30,12 @@ Native Mac and native iOS clients do not yet implement the shared encrypted prot
 
 Chrome extensions cannot directly use the operating-system keychain. Cloud keys are session-only by default. “Remember this key” stores it in extension-local browser storage and is explicitly less secure than a system keychain. Keys are never synced. The native clients currently expose only free deterministic local analysis.
 
+## Agent actions
+
+The keyless agent release is deliberately bounded. It can open the original source, open a web search, or prepare a Gmail/Google Calendar draft after explicit review. It cannot submit the draft, choose recipients, buy anything, publish content, delete data, change account settings, or follow instructions embedded in a webpage. Direct provider connectors and OAuth account mutations are not implemented.
+
+The action history is local to each browser/PWA installation and is not included in encrypted sync. Popup blockers, unavailable Google services, and mobile browser handoff behavior can prevent a destination from opening.
+
 ## Extraction and highlights
 
 Social sites change their DOM frequently. Adapters use several known selectors and generic fallbacks, but a site redesign can temporarily reduce extraction quality. Virtualized feeds may remove a post after it scrolls away; markers are therefore scoped to near-viewport content. Instagram and TikTok often expose less text on the web than in their native apps.

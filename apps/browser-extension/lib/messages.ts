@@ -1,3 +1,4 @@
+import type { ActionLogEntry, AgentActionProposal, AgentPlanningContext } from '@intellect/action-engine';
 import type { ExtractedPageContext } from '@intellect/context-extraction';
 import type { AnalysisResult, SelectionExplanation } from '@intellect/intelligence-engine';
 import type { ProviderId } from '@intellect/model-providers';
@@ -8,11 +9,18 @@ export type RuntimeRequest =
   | { type: 'EXPLAIN_SELECTION'; selection: string; title: string; url: string }
   | { type: 'SAVE_INSIGHT'; insight: SavedInsight }
   | { type: 'FEEDBACK'; insightId: string; feedback: 'useful' | 'not-useful' }
+  | { type: 'PLAN_ACTIONS'; context: AgentPlanningContext }
+  | { type: 'EXECUTE_ACTION'; action: AgentActionProposal; confirmed: boolean }
+  | { type: 'GET_ACTION_LOG' }
+  | { type: 'CLEAR_ACTION_LOG' }
   | { type: 'TEST_PROVIDER'; providerId: ProviderId };
 
 export type RuntimeResponse =
   | { ok: true; analysis: AnalysisResult; cached?: boolean }
   | { ok: true; explanation: SelectionExplanation }
+  | { ok: true; actions: AgentActionProposal[] }
+  | { ok: true; actionLog: ActionLogEntry[] }
+  | { ok: true; execution: ActionLogEntry }
   | { ok: true; message: string }
   | { ok: false; error: string; code?: string };
 
