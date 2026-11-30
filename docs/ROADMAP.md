@@ -11,17 +11,17 @@
 - [x] End-to-end encrypted pairing, sync, conflict merge, tombstones, disconnect, and remote deletion.
 - [x] Self-hostable sync server with Docker packaging and opaque authenticated storage.
 - [x] Installable offline phone PWA with Android Share Target, saved feed, and sync.
-- [x] Native Intel macOS menu-bar app with clipboard and user-invoked selected-text analysis.
+- [x] Native universal Intel/Apple Silicon macOS menu-bar app with clipboard and user-invoked selected-text analysis.
 - [x] Native iOS source with SwiftUI, Share Extension, screenshot OCR, App Intents, and tests.
 - [x] GitHub CI for TypeScript, macOS compilation, iOS project compilation, Pages, and tagged releases.
 
 ## Publisher and infrastructure work
 
 - [ ] Publish the Chrome extension from the maintainer’s Chrome Web Store account.
-- [ ] Enable GitHub Pages for the repository after its first push and record the public phone URL.
+- [x] Publish the phone PWA at `https://anthonye4259.github.io/intellect/` with GitHub Pages.
 - [ ] Deploy the encrypted sync container behind HTTPS with persistent storage, or document the chosen third-party host.
 - [ ] Configure Apple bundle/App Group identifiers and a signing team for native iPhone sideload/TestFlight builds.
-- [ ] Produce a universal Intel/Apple Silicon Mac build and notarize it with an Apple Developer identity.
+- [ ] Notarize the universal Intel/Apple Silicon Mac build with an Apple Developer identity.
 - [ ] Add privacy-policy and support URLs to store listings.
 - [ ] Complete independent security, accessibility, and privacy review.
 

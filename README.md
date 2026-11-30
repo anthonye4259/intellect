@@ -21,7 +21,7 @@ Version 0.4 includes a working Chrome extension, installable phone web app, nati
 ### Laptop
 
 - Chrome extension works on macOS, Windows, and Linux with the same local-first behavior.
-- Native Intel macOS 12+ menu-bar app with `⌘⇧I`, clipboard analysis, and no model or account requirement.
+- Native universal Intel/Apple Silicon macOS 12+ menu-bar app with `⌘⇧I`, clipboard analysis, and no model or account requirement.
 - Optional one-time macOS Accessibility permission enables user-invoked selected-text analysis from other apps; it never continuously watches the screen.
 - A temporary visual outline shows which selected text was read, then disappears.
 
@@ -62,7 +62,7 @@ No Terminal, account, model download, or API key is needed. Store publication wi
 
 ### Phone without an app store
 
-The repository publishes `apps/mobile-web` to GitHub Pages on every `main` build. Open the published URL on the phone:
+Open **[Intellect for phone](https://anthonye4259.github.io/intellect/)**. The repository publishes this installable web app to GitHub Pages on every `main` build.
 
 - iPhone: Safari → Share → **Add to Home Screen**.
 - Android: Chrome → **Install app**. Installed Chromium browsers can also expose Intellect in the system Share menu.

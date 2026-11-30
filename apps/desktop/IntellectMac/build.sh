@@ -8,18 +8,36 @@ APP_DIR="$OUTPUT_DIR/Intellect.app"
 ZIP_PATH="$OUTPUT_DIR/Intellect-0.4.0-macOS.zip"
 DMG_PATH="$OUTPUT_DIR/Intellect-0.4.0-macOS.dmg"
 DMG_ROOT="$OUTPUT_DIR/dmg-root"
+BUILD_DIR="$OUTPUT_DIR/build"
 
 rm -rf "$APP_DIR"
-mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+rm -rf "$BUILD_DIR"
+mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$BUILD_DIR"
 
-/usr/bin/swiftc \
-  -Onone \
-  -target x86_64-apple-macosx12.0 \
-  -framework AppKit \
-  -framework ApplicationServices \
-  -framework Carbon \
-  "$SCRIPT_DIR/Sources/main.swift" \
-  -o "$APP_DIR/Contents/MacOS/Intellect"
+typeset -a ARCHS
+if [[ -n "${INTELLECT_ARCHS:-}" ]]; then
+  ARCHS=(${=INTELLECT_ARCHS})
+else
+  ARCHS=("$(uname -m)")
+fi
+
+for ARCH in "${ARCHS[@]}"; do
+  /usr/bin/swiftc \
+    -Onone \
+    -target "${ARCH}-apple-macosx12.0" \
+    -framework AppKit \
+    -framework ApplicationServices \
+    -framework Carbon \
+    "$SCRIPT_DIR/Sources/main.swift" \
+    -o "$BUILD_DIR/Intellect-${ARCH}"
+done
+
+if (( ${#ARCHS[@]} > 1 )); then
+  /usr/bin/lipo -create "$BUILD_DIR"/Intellect-* -output "$APP_DIR/Contents/MacOS/Intellect"
+else
+  cp "$BUILD_DIR/Intellect-${ARCHS[1]}" "$APP_DIR/Contents/MacOS/Intellect"
+fi
+rm -rf "$BUILD_DIR"
 
 cp "$SCRIPT_DIR/Info.plist" "$APP_DIR/Contents/Info.plist"
 cp "$PROJECT_DIR/LICENSE" "$APP_DIR/Contents/Resources/LICENSE.txt"

@@ -1,4 +1,4 @@
-name: Release Chrome extension
+name: Release Intellect
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
       - run: npm run package:chrome
       - run: npm run build --workspace @intellect/mobile-web
       - run: ditto -c -k --keepParent apps/mobile-web/dist apps/mobile-web/Intellect-phone-web.zip
-      - run: apps/desktop/IntellectMac/build.sh
+      - run: INTELLECT_ARCHS='x86_64 arm64' apps/desktop/IntellectMac/build.sh
       - name: Create checksum
         run: shasum -a 256 apps/browser-extension/.output/*-chrome.zip apps/mobile-web/Intellect-phone-web.zip apps/desktop/IntellectMac/.output/*.zip apps/desktop/IntellectMac/.output/*.dmg > RELEASE_CHECKSUMS.txt
       - name: Publish GitHub release

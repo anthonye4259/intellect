@@ -24,7 +24,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
-      - run: apps/desktop/IntellectMac/build.sh
+      - run: INTELLECT_ARCHS='x86_64 arm64' apps/desktop/IntellectMac/build.sh
+      - run: lipo -verify_arch x86_64 arm64 apps/desktop/IntellectMac/.output/Intellect.app/Contents/MacOS/Intellect
       - run: codesign --verify --deep --strict apps/desktop/IntellectMac/.output/Intellect.app
       - run: plutil -lint apps/desktop/IntellectMac/.output/Intellect.app/Contents/Info.plist
 
