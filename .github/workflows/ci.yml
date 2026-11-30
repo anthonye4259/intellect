@@ -21,7 +21,7 @@ jobs:
       - run: npm run check
 
   mac-companion:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - run: INTELLECT_ARCHS='x86_64 arm64' apps/desktop/IntellectMac/build.sh
@@ -30,7 +30,7 @@ jobs:
       - run: plutil -lint apps/desktop/IntellectMac/.output/Intellect.app/Contents/Info.plist
 
   ios-source:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - run: brew install xcodegen
