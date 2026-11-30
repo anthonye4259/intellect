@@ -15,8 +15,8 @@ final class IntelligenceStore: ObservableObject {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    init(defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) {
-        self.defaults = defaults ?? .standard
+    init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults ?? UserDefaults(suiteName: Self.appGroup) ?? .standard
         profile = Self.decode(PersonalProfile.self, key: Self.profileKey, from: self.defaults) ?? PersonalProfile()
         signals = Self.decode([PersonalSignal].self, key: Self.signalsKey, from: self.defaults) ?? []
         pendingInput = Self.decode(PendingInput.self, key: Self.pendingKey, from: self.defaults)

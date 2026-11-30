@@ -29,26 +29,35 @@ struct ShareAnalysisView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch model.state {
-                case .loading: ProgressView("Reading what you shared…")
-                case .needsProfile: ContentUnavailableView("Set up your profile first", systemImage: "person.crop.circle.badge.exclamationmark", description: Text("Open Intellect once and add what matters to you."))
-                case .quiet: ContentUnavailableView("Nothing needs you here", systemImage: "checkmark.circle", description: Text("The shared content did not strongly connect to your profile."))
-                case .failed(let message): ContentUnavailableView("Couldn’t analyze", systemImage: "exclamationmark.triangle", description: Text(message))
-                case .results(let signals): List(signals) { signal in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(signal.urgency.rawValue.uppercased()).font(.caption2.bold()).foregroundStyle(.brown)
-                        Text(signal.title).font(.headline)
-                        Text("“\(signal.sourceQuote)”").font(.caption).italic().foregroundStyle(.secondary)
-                        Text("How this could affect you").font(.caption2.bold()).foregroundStyle(.brown)
-                        Text(signal.potentialEffect).font(.subheadline)
-                        Button("Save signal") { model.save(signal) }
-                    }.padding(.vertical, 6)
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Intellect").font(.headline)
+                    Spacer()
+                    Button("Done") { extensionContext?.completeRequest(returningItems: nil) }
                 }
+                .padding()
+
+                Divider()
+
+                Group {
+                    switch model.state {
+                    case .loading: ProgressView("Reading what you shared…")
+                    case .needsProfile: ContentUnavailableView("Set up your profile first", systemImage: "person.crop.circle.badge.exclamationmark", description: Text("Open Intellect once and add what matters to you."))
+                    case .quiet: ContentUnavailableView("Nothing needs you here", systemImage: "checkmark.circle", description: Text("The shared content did not strongly connect to your profile."))
+                    case .failed(let message): ContentUnavailableView("Couldn’t analyze", systemImage: "exclamationmark.triangle", description: Text(message))
+                    case .results(let signals): List(signals) { signal in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(signal.urgency.rawValue.uppercased()).font(.caption2.bold()).foregroundStyle(.brown)
+                            Text(signal.title).font(.headline)
+                            Text("“\(signal.sourceQuote)”").font(.caption).italic().foregroundStyle(.secondary)
+                            Text("How this could affect you").font(.caption2.bold()).foregroundStyle(.brown)
+                            Text(signal.potentialEffect).font(.subheadline)
+                            Button("Save signal") { model.save(signal) }
+                        }.padding(.vertical, 6)
+                    }
+                    }
                 }
             }
-            .navigationTitle("Intellect")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { extensionContext?.completeRequest(returningItems: nil) } } }
         }
         .task { await model.load(context: extensionContext) }
     }

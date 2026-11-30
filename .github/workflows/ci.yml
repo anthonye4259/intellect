@@ -12,8 +12,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -23,7 +23,7 @@ jobs:
   mac-companion:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: apps/desktop/IntellectMac/build.sh
       - run: codesign --verify --deep --strict apps/desktop/IntellectMac/.output/Intellect.app
       - run: plutil -lint apps/desktop/IntellectMac/.output/Intellect.app/Contents/Info.plist
@@ -31,7 +31,7 @@ jobs:
   ios-source:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: brew install xcodegen
       - working-directory: apps/ios/IntellectMobile
         run: xcodegen generate
