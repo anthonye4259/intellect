@@ -12,7 +12,7 @@ struct AnalyzeTextIntent: AppIntent {
     var sourceURL: URL?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Analyze \(.$text)")
+        Summary("Analyze \(\.$text)")
     }
 
     func perform() async throws -> some IntentResult {
