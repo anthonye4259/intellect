@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: ['main']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  mac-companion:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: apps/desktop/IntellectMac/build.sh
+      - run: codesign --verify --deep --strict apps/desktop/IntellectMac/.output/Intellect.app
+      - run: plutil -lint apps/desktop/IntellectMac/.output/Intellect.app/Contents/Info.plist
+
+  ios-source:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - working-directory: apps/ios/IntellectMobile
+        run: xcodegen generate
+      - working-directory: apps/ios/IntellectMobile
+        run: xcodebuild -project IntellectMobile.xcodeproj -scheme Intellect -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build CODE_SIGNING_ALLOWED=NO build

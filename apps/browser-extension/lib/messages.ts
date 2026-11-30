@@ -1,0 +1,27 @@
+import type { ExtractedPageContext } from '@intellect/context-extraction';
+import type { AnalysisResult, SelectionExplanation } from '@intellect/intelligence-engine';
+import type { ProviderId } from '@intellect/model-providers';
+import type { SavedInsight } from '@intellect/personal-memory';
+
+export type RuntimeRequest =
+  | { type: 'ANALYZE_PAGE'; context: ExtractedPageContext; intent: 'automatic' | 'manual'; force?: boolean }
+  | { type: 'EXPLAIN_SELECTION'; selection: string; title: string; url: string }
+  | { type: 'SAVE_INSIGHT'; insight: SavedInsight }
+  | { type: 'FEEDBACK'; insightId: string; feedback: 'useful' | 'not-useful' }
+  | { type: 'TEST_PROVIDER'; providerId: ProviderId };
+
+export type RuntimeResponse =
+  | { ok: true; analysis: AnalysisResult; cached?: boolean }
+  | { ok: true; explanation: SelectionExplanation }
+  | { ok: true; message: string }
+  | { ok: false; error: string; code?: string };
+
+export type ContentCommand =
+  | { type: 'INTELLECT_PING' }
+  | { type: 'INTELLECT_TOGGLE_PANEL' }
+  | { type: 'INTELLECT_TRIGGER_ANALYSIS' }
+  | { type: 'INTELLECT_SHOW_SELECTION'; selection?: string };
+
+export function sendRuntimeMessage(request: RuntimeRequest): Promise<RuntimeResponse> {
+  return chrome.runtime.sendMessage(request) as Promise<RuntimeResponse>;
+}

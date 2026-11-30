@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+**/node_modules
+**/.output
+**/.wxt
+**/dist
+**/.build
+coverage
+*.zip
+*.dmg
+.env*
+!.env.example

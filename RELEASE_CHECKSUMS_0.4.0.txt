@@ -1,0 +1,4 @@
+1c3f9f392bfd6864b39a55aa0661973841828280b00938e6d51d963df3291bea  apps/browser-extension/.output/intellectbrowser-extension-0.4.0-chrome.zip
+0ae21d4a7a11ac781523f6598298a786ccfc06d46e5cdf5c619d19ae8ba80186  apps/desktop/IntellectMac/.output/Intellect-0.4.0-macOS.dmg
+bf8ed4f0b22a02df2ba1c0d1216bd7b1bc5a7799a0520daccb749cdaa86a4940  apps/desktop/IntellectMac/.output/Intellect-0.4.0-macOS.zip
+903da76964ca79937b0063522580d087d1263c81e6cbd209e558191827dc68dd  apps/mobile-web/Intellect-phone-web-0.4.0.zip

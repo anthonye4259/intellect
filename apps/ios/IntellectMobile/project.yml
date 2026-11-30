@@ -1,0 +1,58 @@
+name: IntellectMobile
+options:
+  bundleIdPrefix: org.openintellect
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Intellect:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Shared
+    info:
+      path: App/Info.plist
+    entitlements:
+      path: App/Intellect.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.openintellect.mobile
+        PRODUCT_NAME: Intellect
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - target: IntellectShare
+        embed: true
+    scheme:
+      testTargets:
+        - IntellectTests
+  IntellectShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+      - path: Shared
+    info:
+      path: ShareExtension/Info.plist
+    entitlements:
+      path: ShareExtension/IntellectShare.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.openintellect.mobile.share
+        PRODUCT_NAME: IntellectShare
+        SKIP_INSTALL: true
+  IntellectTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Intellect
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.openintellect.mobile.tests

@@ -1,0 +1,31 @@
+{
+  "name": "@intellect/browser-extension",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "typecheck": "wxt prepare && tsc --noEmit"
+  },
+  "dependencies": {
+    "@intellect/context-extraction": "*",
+    "@intellect/intelligence-engine": "*",
+    "@intellect/model-providers": "*",
+    "@intellect/personal-memory": "*",
+    "@intellect/privacy": "*",
+    "@intellect/relevance-engine": "*",
+    "@intellect/shared-ui": "*",
+    "@intellect/sync-protocol": "*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.9",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "wxt": "^0.21.5"
+  }
+}

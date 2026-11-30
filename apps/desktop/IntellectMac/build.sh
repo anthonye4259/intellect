@@ -1,0 +1,41 @@
+#!/bin/zsh
+set -euo pipefail
+
+SCRIPT_DIR="${0:A:h}"
+PROJECT_DIR="${SCRIPT_DIR:h:h:h}"
+OUTPUT_DIR="$SCRIPT_DIR/.output"
+APP_DIR="$OUTPUT_DIR/Intellect.app"
+ZIP_PATH="$OUTPUT_DIR/Intellect-0.4.0-macOS.zip"
+DMG_PATH="$OUTPUT_DIR/Intellect-0.4.0-macOS.dmg"
+DMG_ROOT="$OUTPUT_DIR/dmg-root"
+
+rm -rf "$APP_DIR"
+mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+
+/usr/bin/swiftc \
+  -Onone \
+  -target x86_64-apple-macosx12.0 \
+  -framework AppKit \
+  -framework ApplicationServices \
+  -framework Carbon \
+  "$SCRIPT_DIR/Sources/main.swift" \
+  -o "$APP_DIR/Contents/MacOS/Intellect"
+
+cp "$SCRIPT_DIR/Info.plist" "$APP_DIR/Contents/Info.plist"
+cp "$PROJECT_DIR/LICENSE" "$APP_DIR/Contents/Resources/LICENSE.txt"
+
+/usr/bin/codesign --force --deep --sign - "$APP_DIR"
+rm -f "$ZIP_PATH"
+/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ZIP_PATH"
+
+rm -rf "$DMG_ROOT"
+mkdir -p "$DMG_ROOT"
+cp -R "$APP_DIR" "$DMG_ROOT/Intellect.app"
+ln -s /Applications "$DMG_ROOT/Applications"
+rm -f "$DMG_PATH"
+/usr/bin/hdiutil create -quiet -volname "Intellect" -srcfolder "$DMG_ROOT" -ov -format UDZO "$DMG_PATH"
+rm -rf "$DMG_ROOT"
+
+echo "$APP_DIR"
+echo "$ZIP_PATH"
+echo "$DMG_PATH"

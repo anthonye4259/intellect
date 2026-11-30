@@ -1,0 +1,14 @@
+{
+  "name": "@intellect/intelligence-engine",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@intellect/context-extraction": "*",
+    "@intellect/model-providers": "*",
+    "@intellect/personal-memory": "*",
+    "@intellect/privacy": "*",
+    "@intellect/relevance-engine": "*",
+    "zod": "^4.6.7"
+  }
+}

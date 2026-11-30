@@ -1,0 +1,9 @@
+{
+  "name": "@intellect/sync-protocol",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@intellect/personal-memory": "*"
+  }
+}

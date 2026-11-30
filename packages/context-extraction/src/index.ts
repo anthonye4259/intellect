@@ -1,0 +1,438 @@
+export type PageType =
+  | 'article'
+  | 'job'
+  | 'research'
+  | 'company'
+  | 'social'
+  | 'document'
+  | 'generic';
+
+export type PassageKind = 'text' | 'social-post' | 'image-caption' | 'video-caption';
+
+export interface ExtractedPassage {
+  id: string;
+  text: string;
+  selector: string;
+  tagName: string;
+  heading?: string;
+  position: number;
+  kind?: PassageKind;
+  containerSelector?: string;
+  author?: string;
+  permalink?: string;
+  publishedAt?: string;
+}
+
+export interface ExtractedPageContext {
+  url: string;
+  title: string;
+  description: string;
+  siteName: string;
+  pageType: PageType;
+  language: string;
+  headings: string[];
+  passages: ExtractedPassage[];
+  selectedText?: string;
+  extractedAt: string;
+}
+
+const CONTENT_SELECTORS = [
+  'article p',
+  'main p',
+  '[role="main"] p',
+  'article li',
+  'main li',
+  'section p',
+  'p',
+  'h1',
+  'h2',
+  'h3',
+];
+
+const EXCLUDED_ANCESTORS = [
+  'nav',
+  'footer',
+  'header',
+  'aside',
+  '[role="navigation"]',
+  '[role="banner"]',
+  '[aria-hidden="true"]',
+  '[data-intellect-root]',
+];
+
+interface SocialAdapter {
+  hosts: RegExp;
+  containers: string[];
+  text: string[];
+  author: string[];
+  permalink: string[];
+}
+
+const SOCIAL_ADAPTERS: SocialAdapter[] = [
+  {
+    hosts: /(^|\.)((twitter|x)\.com)$/i,
+    containers: ['article[data-testid="tweet"]'],
+    text: ['[data-testid="tweetText"]'],
+    author: ['[data-testid="User-Name"]'],
+    permalink: ['a[href*="/status/"]'],
+  },
+  {
+    hosts: /(^|\.)linkedin\.com$/i,
+    containers: ['.feed-shared-update-v2', '[data-urn*="activity"]', 'main article'],
+    text: ['.update-components-text', '.feed-shared-inline-show-more-text', '[data-test-id="main-feed-activity-card"]'],
+    author: ['.update-components-actor__name', '.update-components-actor__title'],
+    permalink: ['a[href*="/feed/update/"]', 'a[href*="/posts/"]'],
+  },
+  {
+    hosts: /(^|\.)reddit\.com$/i,
+    containers: ['shreddit-post', '[data-testid="post-container"]', 'main article'],
+    text: ['[slot="text-body"]', '[data-post-click-location="text-body"]', '[data-testid="post-content"]', 'h1', 'h2'],
+    author: ['[slot="authorName"]', 'a[href^="/user/"]'],
+    permalink: ['a[slot="full-post-link"]', 'a[href*="/comments/"]'],
+  },
+  {
+    hosts: /(^|\.)instagram\.com$/i,
+    containers: ['main article'],
+    text: ['h1', 'span[dir="auto"]'],
+    author: ['header a[role="link"]', 'a[href^="/"]'],
+    permalink: ['a[href^="/p/"]', 'a[href^="/reel/"]'],
+  },
+  {
+    hosts: /(^|\.)tiktok\.com$/i,
+    containers: ['[data-e2e="recommend-list-item-container"]', '[data-e2e="search-card-container"]', 'main article'],
+    text: ['[data-e2e="browse-video-desc"]', '[data-e2e="video-desc"]', '[data-e2e="search-card-desc"]'],
+    author: ['[data-e2e="browse-username"]', '[data-e2e="video-author-uniqueid"]'],
+    permalink: ['a[href*="/video/"]'],
+  },
+  {
+    hosts: /(^|\.)threads\.(net|com)$/i,
+    containers: ['[data-pressable-container="true"]', 'main article'],
+    text: ['[dir="auto"]'],
+    author: ['a[href^="/@"]'],
+    permalink: ['a[href*="/post/"]'],
+  },
+];
+
+function normalizeText(value: string | null | undefined): string {
+  return (value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function stableHash(value: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function socialAdapterForUrl(url: string): SocialAdapter | undefined {
+  try {
+    const hostname = new URL(url).hostname;
+    return SOCIAL_ADAPTERS.find((adapter) => adapter.hosts.test(hostname));
+  } catch {
+    return undefined;
+  }
+}
+
+export function isSocialFeedUrl(url: string): boolean {
+  return Boolean(socialAdapterForUrl(url));
+}
+
+export function getSocialPostSelectors(url: string): string[] {
+  return socialAdapterForUrl(url)?.containers ?? [];
+}
+
+function meta(document: Document, ...selectors: string[]): string {
+  for (const selector of selectors) {
+    const value = document.querySelector<HTMLMetaElement>(selector)?.content;
+    if (value) return normalizeText(value);
+  }
+  return '';
+}
+
+function cssEscape(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(value);
+  return value.replace(/[^a-zA-Z0-9_-]/g, (character) => `\\${character}`);
+}
+
+export function createElementSelector(element: Element): string {
+  if (element.id) return `#${cssEscape(element.id)}`;
+
+  const path: string[] = [];
+  let current: Element | null = element;
+  while (current && current.tagName.toLowerCase() !== 'html' && path.length < 6) {
+    const tag = current.tagName.toLowerCase();
+    const parent: Element | null = current.parentElement;
+    if (!parent) {
+      path.unshift(tag);
+      break;
+    }
+    const siblings = [...parent.children].filter((sibling) => sibling.tagName === current?.tagName);
+    const suffix = siblings.length > 1 ? `:nth-of-type(${siblings.indexOf(current) + 1})` : '';
+    path.unshift(`${tag}${suffix}`);
+    current = parent;
+  }
+  return path.join(' > ');
+}
+
+export function detectPageType(document: Document, url: string): PageType {
+  const lowerUrl = url.toLowerCase();
+  const title = normalizeText(document.title).toLowerCase();
+  const type = meta(document, 'meta[property="og:type"]', 'meta[name="type"]').toLowerCase();
+  const bodySample = normalizeText(document.body?.innerText).slice(0, 5000).toLowerCase();
+
+  if (
+    /\.pdf(?:$|[?#])/.test(lowerUrl) ||
+    /[?&](?:file|url)=[^&]*\.pdf(?:&|$)/.test(lowerUrl) ||
+    type.includes('document') ||
+    Boolean(document.querySelector('.textLayer, .text-layer, embed[type="application/pdf"]'))
+  ) {
+    return 'document';
+  }
+
+  if (
+    /\/jobs?\b|\/careers?\b|greenhouse\.io|lever\.co/.test(lowerUrl) ||
+    /\b(apply now|job description|qualifications|salary range)\b/.test(`${title} ${bodySample}`)
+  ) {
+    return 'job';
+  }
+  if (
+    /arxiv\.org|doi\.org|pubmed/.test(lowerUrl) ||
+    /\b(abstract|methodology|references|research paper)\b/.test(`${title} ${bodySample}`)
+  ) {
+    return 'research';
+  }
+  if (isSocialFeedUrl(url) || /mastodon/.test(lowerUrl)) return 'social';
+  if (type.includes('article') || document.querySelector('article')) return 'article';
+  if (
+    /\b(pricing|customers|about us|our company|product|solutions)\b/.test(bodySample) &&
+    document.querySelector('main')
+  ) {
+    return 'company';
+  }
+  return 'generic';
+}
+
+function firstText(container: Element, selectors: string[]): { element: HTMLElement; text: string } | undefined {
+  for (const selector of selectors) {
+    const candidates = [...container.querySelectorAll<HTMLElement>(selector)];
+    const candidate = candidates
+      .map((element) => ({ element, text: normalizeText(element.innerText || element.textContent) }))
+      .filter(({ text }) => text.length >= 8)
+      .sort((left, right) => right.text.length - left.text.length)[0];
+    if (candidate) return candidate;
+  }
+  const fallback = container as HTMLElement;
+  const text = normalizeText(fallback.innerText || fallback.textContent);
+  return text.length >= 8 ? { element: fallback, text } : undefined;
+}
+
+function firstAttribute(container: Element, selectors: string[], attribute: string): string {
+  for (const selector of selectors) {
+    const element = container.querySelector<HTMLElement>(selector);
+    const value = attribute === 'text'
+      ? normalizeText(element?.innerText || element?.textContent)
+      : element?.getAttribute(attribute) ?? '';
+    if (value) return value;
+  }
+  return '';
+}
+
+function nearViewport(element: Element): boolean {
+  const rect = element.getBoundingClientRect();
+  // JSDOM and some prerendered documents report an all-zero rectangle.
+  if (rect.top === 0 && rect.bottom === 0 && rect.height === 0) return true;
+  const height = globalThis.innerHeight || 900;
+  return rect.bottom >= -height && rect.top <= height * 2.5;
+}
+
+function extractSocialPassages(
+  document: Document,
+  url: string,
+  maxPassages: number,
+  maxCharacters: number,
+): ExtractedPassage[] {
+  const adapter = socialAdapterForUrl(url);
+  if (!adapter) return [];
+  const containers = [...document.querySelectorAll<HTMLElement>(adapter.containers.join(','))]
+    .filter((container, index, all) => nearViewport(container) && !all.some(
+      (candidate, candidateIndex) => candidateIndex < index && candidate.contains(container),
+    ));
+  const passages: ExtractedPassage[] = [];
+  const seen = new Set<string>();
+  let characters = 0;
+
+  for (const container of containers) {
+    const extracted = firstText(container, adapter.text);
+    if (!extracted) continue;
+    const text = extracted.text.slice(0, 4_000);
+    const href = firstAttribute(container, adapter.permalink, 'href');
+    let permalink = '';
+    try {
+      permalink = href ? new URL(href, url).toString() : '';
+    } catch {
+      permalink = href;
+    }
+    const fingerprint = `${permalink}|${text.toLowerCase().slice(0, 800)}`;
+    if (seen.has(fingerprint) || characters + text.length > maxCharacters) continue;
+    seen.add(fingerprint);
+    const author = firstAttribute(container, adapter.author, 'text');
+    const time = container.querySelector<HTMLTimeElement>('time[datetime]')?.dateTime ?? '';
+    passages.push({
+      id: `social-${stableHash(fingerprint)}`,
+      text,
+      selector: createElementSelector(extracted.element),
+      containerSelector: createElementSelector(container),
+      tagName: extracted.element.tagName.toLowerCase(),
+      kind: /video|reel/i.test(permalink) ? 'video-caption' : 'social-post',
+      ...(author ? { author } : {}),
+      ...(permalink ? { permalink } : {}),
+      ...(time ? { publishedAt: time } : {}),
+      ...(author ? { heading: author } : {}),
+      position: passages.length,
+    });
+    characters += text.length;
+    if (passages.length >= maxPassages) break;
+  }
+  return passages;
+}
+
+function chunkText(value: string, maximum = 1400): string[] {
+  const words = normalizeText(value).split(' ').filter(Boolean);
+  const chunks: string[] = [];
+  let current = '';
+  for (const word of words) {
+    if (current && current.length + word.length + 1 > maximum) {
+      chunks.push(current);
+      current = word;
+    } else {
+      current = current ? `${current} ${word}` : word;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+function extractPdfTextLayerPassages(
+  document: Document,
+  maxPassages: number,
+  maxCharacters: number,
+): ExtractedPassage[] {
+  const layers = [
+    ...document.querySelectorAll<HTMLElement>(
+      '.textLayer, .text-layer, [data-testid="pdf-text-layer"], [aria-label^="Page "] .textLayer',
+    ),
+  ].filter((layer, index, all) => !all.some((candidate, candidateIndex) => candidateIndex < index && candidate.contains(layer)));
+  if (layers.length === 0) return [];
+
+  const passages: ExtractedPassage[] = [];
+  let characters = 0;
+  for (const [pageIndex, layer] of layers.entries()) {
+    const text = normalizeText(
+      [...layer.querySelectorAll('span')].map((span) => span.textContent).join(' ') || layer.textContent,
+    );
+    for (const chunk of chunkText(text)) {
+      if (chunk.length < 35 || characters + chunk.length > maxCharacters) continue;
+      passages.push({
+        id: `pdf-page-${pageIndex + 1}-passage-${passages.length + 1}`,
+        text: chunk,
+        selector: createElementSelector(layer),
+        tagName: 'pdf-text-layer',
+        heading: `Page ${pageIndex + 1}`,
+        position: passages.length,
+      });
+      characters += chunk.length;
+      if (passages.length >= maxPassages) return passages;
+    }
+  }
+  return passages;
+}
+
+function isUsefulElement(element: HTMLElement): boolean {
+  if (EXCLUDED_ANCESTORS.some((selector) => element.closest(selector))) return false;
+  const style = globalThis.getComputedStyle?.(element);
+  if (style?.display === 'none' || style?.visibility === 'hidden') return false;
+  const text = normalizeText(element.innerText || element.textContent);
+  if (text.length < 35 || text.length > 1800) return false;
+  const linkText = [...element.querySelectorAll('a')].reduce(
+    (length, link) => length + normalizeText(link.textContent).length,
+    0,
+  );
+  return linkText / text.length < 0.72;
+}
+
+function nearestHeading(element: Element): string | undefined {
+  let sibling = element.previousElementSibling;
+  while (sibling) {
+    if (/^H[1-4]$/.test(sibling.tagName)) return normalizeText(sibling.textContent);
+    sibling = sibling.previousElementSibling;
+  }
+  const section = element.closest('section, article');
+  const heading = section?.querySelector('h1, h2, h3, h4');
+  const text = normalizeText(heading?.textContent);
+  return text || undefined;
+}
+
+export function extractPageContext(
+  document: Document,
+  url: string,
+  options: { maxPassages?: number; maxCharacters?: number } = {},
+): ExtractedPageContext {
+  const maxPassages = options.maxPassages ?? 80;
+  const maxCharacters = options.maxCharacters ?? 40_000;
+  const pageType = detectPageType(document, url);
+  const elements = [...document.querySelectorAll<HTMLElement>(CONTENT_SELECTORS.join(','))];
+  const seen = new Set<string>();
+  const passages: ExtractedPassage[] = [];
+  let totalCharacters = 0;
+
+  const pdfPassages = extractPdfTextLayerPassages(document, maxPassages, maxCharacters);
+  const socialPassages = pageType === 'social'
+    ? extractSocialPassages(document, url, maxPassages, maxCharacters)
+    : [];
+  for (const element of pdfPassages.length > 0 || socialPassages.length > 0 ? [] : elements) {
+    if (!isUsefulElement(element)) continue;
+    const text = normalizeText(element.innerText || element.textContent);
+    const fingerprint = text.toLowerCase().slice(0, 240);
+    if (seen.has(fingerprint)) continue;
+    if (totalCharacters + text.length > maxCharacters) break;
+    seen.add(fingerprint);
+    const heading = nearestHeading(element);
+    passages.push({
+      id: `passage-${passages.length + 1}`,
+      text,
+      selector: createElementSelector(element),
+      tagName: element.tagName.toLowerCase(),
+      ...(heading ? { heading } : {}),
+      position: passages.length,
+    });
+    totalCharacters += text.length;
+    if (passages.length >= maxPassages) break;
+  }
+
+  if (pdfPassages.length > 0) passages.push(...pdfPassages);
+  if (socialPassages.length > 0) passages.push(...socialPassages);
+
+  const selectedText = normalizeText(document.getSelection?.()?.toString());
+  return {
+    url,
+    title: normalizeText(document.title || document.querySelector('h1')?.textContent),
+    description: meta(
+      document,
+      'meta[name="description"]',
+      'meta[property="og:description"]',
+      'meta[name="twitter:description"]',
+    ),
+    siteName: meta(document, 'meta[property="og:site_name"]') || new URL(url).hostname,
+    pageType,
+    language: document.documentElement.lang || 'und',
+    headings: [...document.querySelectorAll('h1, h2, h3')]
+      .map((heading) => normalizeText(heading.textContent))
+      .filter(Boolean)
+      .slice(0, 30),
+    passages,
+    ...(selectedText ? { selectedText } : {}),
+    extractedAt: new Date().toISOString(),
+  };
+}

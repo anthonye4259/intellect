@@ -1,0 +1,107 @@
+import type { ProviderSettings } from '@intellect/model-providers';
+import type { SiteAccessPolicy } from '@intellect/privacy';
+import type { AppSettings } from './storage';
+
+const PASSIVE_SCRIPT_ID = 'intellect-passive-access-v1';
+const CONTENT_SCRIPT_FILE = 'content-scripts/content.js';
+
+function normalizedHost(value: string): string | undefined {
+  const candidate = value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  if (!candidate || /[^a-z0-9.*:-]/.test(candidate)) return undefined;
+  return candidate;
+}
+
+export function hostPatterns(value: string): string[] {
+  const host = normalizedHost(value);
+  if (!host) return [];
+  return [`http://${host}/*`, `https://${host}/*`];
+}
+
+export function providerOriginPattern(provider: ProviderSettings): string | undefined {
+  if (!provider.enabled) return undefined;
+  try {
+    const origin = new URL(provider.baseUrl).origin;
+    return `${origin}/*`;
+  } catch {
+    return undefined;
+  }
+}
+
+export function passiveAccessPatterns(policy: SiteAccessPolicy): {
+  matches: string[];
+  excludeMatches: string[];
+} {
+  const excludeMatches = policy.blockedHosts.flatMap((host) => {
+    return hostPatterns(host);
+  });
+  if (policy.mode === 'manual') return { matches: [], excludeMatches };
+  if (policy.mode === 'allow-all') {
+    return { matches: ['http://*/*', 'https://*/*'], excludeMatches };
+  }
+  const matches = policy.allowedHosts.flatMap((host) => {
+    return hostPatterns(host);
+  });
+  return { matches: [...new Set(matches)], excludeMatches };
+}
+
+export function requiredOptionalOrigins(settings: AppSettings): string[] {
+  const passive = settings.assistantEnabled
+    ? passiveAccessPatterns(settings.siteAccess).matches
+    : [];
+  const provider = providerOriginPattern(settings.providerSettings[settings.activeProvider]);
+  return [...new Set([...passive, ...(provider ? [provider] : [])])];
+}
+
+export async function requestRequiredOrigins(settings: AppSettings): Promise<boolean> {
+  const origins = requiredOptionalOrigins(settings);
+  if (origins.length === 0) return true;
+  if (await chrome.permissions.contains({ origins })) return true;
+  return chrome.permissions.request({ origins });
+}
+
+export async function revokeAllOptionalOrigins(): Promise<boolean> {
+  const granted = await chrome.permissions.getAll();
+  const origins = (granted.origins ?? []).filter(
+    (origin) => origin.startsWith('http://') || origin.startsWith('https://') || origin === '<all_urls>',
+  );
+  if (origins.length === 0) return true;
+  return chrome.permissions.remove({ origins });
+}
+
+async function hasAllOrigins(origins: string[]): Promise<boolean> {
+  return origins.length === 0 || chrome.permissions.contains({ origins });
+}
+
+export async function syncPassiveContentRegistration(settings: AppSettings): Promise<void> {
+  const current = await chrome.scripting.getRegisteredContentScripts({ ids: [PASSIVE_SCRIPT_ID] });
+  if (current.length > 0) {
+    await chrome.scripting.unregisterContentScripts({ ids: [PASSIVE_SCRIPT_ID] });
+  }
+
+  if (!settings.assistantEnabled) return;
+  const { matches, excludeMatches } = passiveAccessPatterns(settings.siteAccess);
+  if (matches.length === 0 || !(await hasAllOrigins(matches))) return;
+
+  await chrome.scripting.registerContentScripts([
+    {
+      id: PASSIVE_SCRIPT_ID,
+      matches,
+      ...(excludeMatches.length > 0 ? { excludeMatches } : {}),
+      js: [CONTENT_SCRIPT_FILE],
+      runAt: 'document_idle',
+      persistAcrossSessions: true,
+    },
+  ]);
+}
+
+export async function ensureContentScript(tabId: number): Promise<void> {
+  const alreadyLoaded = await chrome.tabs
+    .sendMessage(tabId, { type: 'INTELLECT_PING' })
+    .then(() => true)
+    .catch(() => false);
+  if (alreadyLoaded) return;
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: [CONTENT_SCRIPT_FILE],
+  });
+}

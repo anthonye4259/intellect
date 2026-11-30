@@ -1,0 +1,232 @@
+import {
+  analyzePage,
+  createAnalysisCacheKey,
+  explainSelection,
+  type AnalysisResult,
+} from '@intellect/intelligence-engine';
+import { createModelProvider } from '@intellect/model-providers';
+import {
+  PersonalMemoryRepository,
+  type PersonalProfile,
+} from '@intellect/personal-memory';
+import { mayAnalyzeUrl } from '@intellect/privacy';
+import type { ContentCommand, RuntimeRequest, RuntimeResponse } from '../lib/messages';
+import { ensureContentScript, syncPassiveContentRegistration } from '../lib/permissions';
+import { IndexedDbVectorMemory } from '../lib/vector-memory';
+import { syncIfConnected } from '../lib/sync';
+import {
+  ChromeStorageStore,
+  getCachedAnalysis,
+  getDailyUsage,
+  getProviderSettings,
+  getSettings,
+  recordUsage,
+  setCachedAnalysis,
+} from '../lib/storage';
+
+const memory = new PersonalMemoryRepository(new ChromeStorageStore());
+const semanticMemory = new IndexedDbVectorMemory();
+
+function profileHasContext(profile: PersonalProfile): boolean {
+  return Boolean(
+    profile.onboardingText ||
+      profile.professionalBackground ||
+      profile.interests.length ||
+      profile.shortTermGoals.length ||
+      profile.currentProjects.length,
+  );
+}
+
+async function sendToActiveTab(command: ContentCommand): Promise<void> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) return;
+  await ensureContentScript(tab.id).catch(() => undefined);
+  await chrome.tabs.sendMessage(tab.id, command).catch(() => undefined);
+}
+
+async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> {
+  if (request.type === 'SAVE_INSIGHT') {
+    await memory.saveInsight(request.insight);
+    await semanticMemory.sync(await memory.exportAll());
+    void syncIfConnected().catch(() => undefined);
+    return { ok: true, message: 'Insight saved locally.' };
+  }
+
+  if (request.type === 'FEEDBACK') {
+    await memory.updateInsightFeedback(request.insightId, request.feedback);
+    const proposal = request.feedback === 'useful'
+      ? await memory.proposeMemoryFromInsight(request.insightId)
+      : undefined;
+    await semanticMemory.sync(await memory.exportAll());
+    void syncIfConnected().catch(() => undefined);
+    return {
+      ok: true,
+      message: proposal
+        ? 'Feedback saved. A memory proposal is ready for your review.'
+        : 'Feedback saved.',
+    };
+  }
+
+  if (request.type === 'TEST_PROVIDER') {
+    const providerSettings = await getProviderSettings(request.providerId);
+    const health = await createModelProvider(providerSettings).healthCheck();
+    return health.ok
+      ? { ok: true, message: health.message }
+      : { ok: false, error: health.message, code: 'PROVIDER_UNAVAILABLE' };
+  }
+
+  const settings = await getSettings();
+  const snapshot = await memory.exportAll();
+  const profile = snapshot.profile;
+  if (!profileHasContext(profile)) {
+    return {
+      ok: false,
+      error: 'Finish your personal profile before analyzing a page.',
+      code: 'PROFILE_REQUIRED',
+    };
+  }
+
+  const providerSettings = await getProviderSettings(settings.activeProvider);
+  const provider = providerSettings.enabled ? createModelProvider(providerSettings) : undefined;
+
+  if (request.type === 'EXPLAIN_SELECTION') {
+    if (!settings.assistantEnabled) {
+      return { ok: false, error: 'The assistant is paused.', code: 'ASSISTANT_PAUSED' };
+    }
+    if (!mayAnalyzeUrl(request.url, settings.siteAccess, 'manual')) {
+      return { ok: false, error: 'This site is blocked in privacy settings.', code: 'SITE_NOT_ALLOWED' };
+    }
+    if (providerSettings.id !== 'ollama' && provider) {
+      const usage = await getDailyUsage();
+      if (usage.calls >= settings.maxModelCallsPerDay) {
+        return {
+          ok: false,
+          error: `Daily cloud-model limit reached (${settings.maxModelCallsPerDay}).`,
+          code: 'DAILY_LIMIT',
+        };
+      }
+    }
+    const explanation = await explainSelection(
+      request.selection,
+      { title: request.title, url: request.url },
+      profile,
+      provider,
+    );
+    if (!explanation.warning && provider && providerSettings.id !== 'ollama') await recordUsage();
+    return { ok: true, explanation };
+  }
+
+  if (!settings.assistantEnabled) {
+    return { ok: false, error: 'The assistant is paused.', code: 'ASSISTANT_PAUSED' };
+  }
+  if (!mayAnalyzeUrl(request.context.url, settings.siteAccess, request.intent)) {
+    return {
+      ok: false,
+      error:
+        request.intent === 'automatic'
+          ? 'Automatic analysis is not allowed for this site.'
+          : 'This site is blocked in privacy settings.',
+      code: 'SITE_NOT_ALLOWED',
+    };
+  }
+
+  const newestRecord = snapshot.records[0]?.updatedAt ?? 'none';
+  const newestInsight = snapshot.insights[0]?.createdAt ?? 'none';
+  const memoryVersion = `${snapshot.records.length}-${snapshot.insights.length}-${newestRecord}-${newestInsight}`;
+  const cacheKey = `${createAnalysisCacheKey(request.context, profile)}-${providerSettings.id}-${providerSettings.model}-${memoryVersion}`;
+  if (!request.force) {
+    const cached = await getCachedAnalysis<AnalysisResult>(cacheKey);
+    if (cached) return { ok: true, analysis: cached, cached: true };
+  }
+
+  if (providerSettings.id !== 'ollama') {
+    const usage = await getDailyUsage();
+    if (usage.calls >= settings.maxModelCallsPerDay) {
+      return {
+        ok: false,
+        error: `Daily cloud-model limit reached (${settings.maxModelCallsPerDay}). Local relevance still runs when you switch to Ollama.`,
+        code: 'DAILY_LIMIT',
+      };
+    }
+  }
+
+  const analysis = await analyzePage(request.context, profile, {
+    ...(provider ? { provider } : {}),
+    relevanceThreshold: settings.relevanceThreshold,
+    maxSourceCharacters: settings.maxSourceCharacters,
+    redactSensitive: settings.siteAccess.redactSensitiveData,
+    personalMemory: await (async () => {
+      await semanticMemory.sync(snapshot);
+      const query = [
+        request.context.title,
+        request.context.description,
+        ...request.context.passages.slice(0, 12).map((passage) => passage.text),
+      ].join(' ').slice(0, 20_000);
+      const related = await semanticMemory.search(query, 5);
+      return [
+        ...snapshot.records
+          .filter((record) => record.status === 'confirmed')
+          .map((record) => record.content),
+        ...related
+          .filter((match) => match.document.kind !== 'profile')
+          .map((match) => match.document.text),
+      ].filter((value, index, values) => values.indexOf(value) === index).slice(0, 8);
+    })(),
+  });
+  if (analysis.provider.used && providerSettings.id !== 'ollama') {
+    await recordUsage(analysis.provider.inputTokens ?? 0, analysis.provider.outputTokens ?? 0);
+  }
+  if (!analysis.provider.warning) await setCachedAnalysis(cacheKey, analysis);
+  return { ok: true, analysis };
+}
+
+export default defineBackground(() => {
+  chrome.runtime.onInstalled.addListener((details) => {
+    void chrome.contextMenus.removeAll().then(() => {
+      chrome.contextMenus.create({
+        id: 'intellect-explain-selection',
+        title: 'Explain with Intellect',
+        contexts: ['selection'],
+      });
+    });
+    void getSettings().then(syncPassiveContentRegistration).catch(() => undefined);
+  });
+
+  chrome.runtime.onStartup.addListener(() => {
+    void getSettings().then(syncPassiveContentRegistration).catch(() => undefined);
+    void syncIfConnected().catch(() => undefined);
+  });
+
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId !== 'intellect-explain-selection' || !tab?.id) return;
+    void ensureContentScript(tab.id)
+      .then(() => chrome.tabs.sendMessage(tab.id!, {
+        type: 'INTELLECT_SHOW_SELECTION',
+        ...(info.selectionText ? { selection: info.selectionText } : {}),
+      } satisfies ContentCommand))
+      .catch(() => undefined);
+  });
+
+  chrome.commands.onCommand.addListener((command) => {
+    if (command === 'toggle-assistant') void sendToActiveTab({ type: 'INTELLECT_TOGGLE_PANEL' });
+  });
+
+  chrome.runtime.onMessage.addListener(
+    (request: RuntimeRequest, sender, sendResponse: (response: RuntimeResponse) => void) => {
+      if (sender.id !== chrome.runtime.id) {
+        sendResponse({ ok: false, error: 'Untrusted message sender.', code: 'UNTRUSTED_SENDER' });
+        return false;
+      }
+      void handleRequest(request)
+        .then(sendResponse)
+        .catch((error: unknown) => {
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : 'Unexpected extension error.',
+            code: 'UNEXPECTED_ERROR',
+          });
+        });
+      return true;
+    },
+  );
+});

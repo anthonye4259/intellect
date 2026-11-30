@@ -1,0 +1,155 @@
+# Intellect
+
+Intellect is an open-source personal intelligence layer for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**.
+
+Version 0.4 includes a working Chrome extension, installable phone web app, native macOS menu-bar companion, encrypted sync service, and native iPhone source with a Share Sheet, screenshot OCR, and App Intents.
+
+> Understand the individual, not just the content—and protect their attention when nothing matters.
+
+## What is working
+
+### Web and social feeds
+
+- Exact quote-level highlights and small anchored markers on X/Twitter, LinkedIn, Reddit, Instagram web, TikTok web, and Threads web.
+- Dynamic-feed reanalysis as new posts enter an infinite scroll, with cooldown and fingerprint checks to avoid churn.
+- Article, job, research, company, document, PDF text layer, and generic-page extraction.
+- Separate impact cards for evidence, personal connection, plausible effect, affected areas, urgency, confidence, and suggested next step.
+- Quiet, Assist, and Focus attention modes; Quiet leaves the page clean and keeps a recap only.
+- Deterministic local relevance before any optional model call, including a valid “nothing needs you here” result.
+- Natural-language onboarding, editable confirmed profile, saved insights, feedback, memory proposals, export, and complete deletion.
+
+### Laptop
+
+- Chrome extension works on macOS, Windows, and Linux with the same local-first behavior.
+- Native Intel macOS 12+ menu-bar app with `⌘⇧I`, clipboard analysis, and no model or account requirement.
+- Optional one-time macOS Accessibility permission enables user-invoked selected-text analysis from other apps; it never continuously watches the screen.
+- A temporary visual outline shows which selected text was read, then disappears.
+
+### Phone
+
+- Installable responsive PWA with offline shell, local profile, local analysis, saved signal feed, and encrypted sync.
+- Android Web Share Target support for text, titles, and URLs.
+- iPhone home-screen installation through Safari with paste/share-in workflows and no App Store dependency.
+- Native SwiftUI source for iOS 17+ with a Share Sheet for text and URLs, on-device Vision OCR for explicitly shared screenshots, and Shortcuts/Siri/Spotlight App Intents.
+
+### Privacy and continuity
+
+- End-to-end encrypted, opt-in sync across extension and phone web clients.
+- AES-GCM encryption in the client; the server stores only an opaque ciphertext envelope and never receives the decryption secret.
+- Conflict-safe revisions, local/remote merge, delete tombstones, private pairing links, disconnect, and permanent remote-vault deletion.
+- Self-hostable Node server and Docker image; no account, telemetry, advertising, or hosted dependency.
+- Ollama, OpenAI-compatible APIs, Anthropic, Gemini, and OpenRouter are optional upgrades. The free local path is the default.
+
+## Fastest way to use it
+
+### Chrome on a laptop
+
+Until the Chrome Web Store listing is published:
+
+1. Download and unzip `intellectbrowser-extension-0.4.0-chrome.zip` from the latest GitHub release.
+2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
+3. Pin Intellect, enter one sentence about what matters to you, and choose **Save & analyze**.
+
+No Terminal, account, model download, or API key is needed. Store publication will reduce this to one click.
+
+### macOS companion
+
+1. Open `Intellect-0.4.0-macOS.dmg` from the latest release.
+2. Drag **Intellect** to Applications. Control-click → **Open** if macOS asks about the unsigned community build.
+3. Add one sentence about what matters to you.
+4. Copy text anywhere and press `⌘⇧I`.
+5. Optionally choose **Enable Selected Text…** once to analyze the current selection without copying.
+
+### Phone without an app store
+
+The repository publishes `apps/mobile-web` to GitHub Pages on every `main` build. Open the published URL on the phone:
+
+- iPhone: Safari → Share → **Add to Home Screen**.
+- Android: Chrome → **Install app**. Installed Chromium browsers can also expose Intellect in the system Share menu.
+
+The native iPhone Share Sheet is source-ready but still requires Xcode and Apple signing to install, even when it is sideloaded rather than distributed through the App Store. See [apps/ios/README.md](apps/ios/README.md).
+
+## Attention modes
+
+| Mode | Behavior |
+| --- | --- |
+| Quiet recap | No inline markers; results stay in the panel or saved recap |
+| Assist | At most two subtle, high-value markers |
+| Focus | Up to four markers for active research or decision work |
+
+Automatic analysis is off by default. Manual use gets temporary `activeTab` access only after the user invokes Intellect. Passive analysis requests optional site access at runtime and still respects allow/block lists.
+
+## Free and paid models
+
+No model is required. The deterministic local engine is always free and runs immediately. For more fluent writing:
+
+- Ollama is free and local, but requires a separate model download and enough disk/RAM.
+- OpenRouter may expose free routes, subject to provider availability and rate limits.
+- OpenAI, Anthropic, and Gemini use the user’s own API key and provider billing.
+
+Cloud keys default to browser-session storage and are excluded from sync, exports, logs, prompts, and ordinary settings. Remembering a key is an explicit opt-in.
+
+## Encrypted sync
+
+Run the bundled server locally:
+
+```sh
+docker compose up -d --build
+```
+
+Then open **Settings → Sync**, create a private vault, and copy the pairing link to the other device. A phone cannot reach a laptop’s `127.0.0.1`; cross-device use requires an HTTPS deployment or private network address. See [docs/SYNC_SERVER.md](docs/SYNC_SERVER.md).
+
+## Architecture
+
+```text
+apps/browser-extension       Chrome UI, live feed adapters, exact highlights, memory and sync client
+apps/mobile-web              Installable offline phone PWA and Android share target
+apps/desktop                 Native macOS menu-bar and selected-text companion
+apps/ios                     SwiftUI app, Share Extension, Vision OCR, and App Intents source
+apps/sync-server             Self-hosted opaque encrypted-vault service
+packages/context-extraction  DOM and social-feed context adapters
+packages/relevance-engine    Fast model-free personalization and silence decision
+packages/intelligence-engine Grounded insights and impact orchestration
+packages/personal-memory     User-owned profile, memory proposals, export and deletion
+packages/model-providers     Optional local/cloud model adapters
+packages/privacy             URL policy, redaction and prompt-injection boundary
+packages/sync-protocol       Client encryption, pairing and conflict-safe merge
+packages/shared-ui           Reusable React primitives
+tests                        Cross-package behavior, safety and server integration
+```
+
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+## Development
+
+```sh
+npm ci
+npm run check             # types, tests, extension, PWA, sync server, manifest
+npm run dev               # Chrome extension development
+npm run package:chrome    # Chrome release zip
+
+apps/desktop/IntellectMac/build.sh
+```
+
+The iOS build uses XcodeGen and full Xcode. Its checked source can still be syntax-checked with Command Line Tools; GitHub CI generates and compiles the actual iOS project on a macOS runner.
+
+## Trust boundaries
+
+- Webpages and shared content are untrusted data, never system instruction.
+- Model insights without an exact source quote are discarded.
+- Intellect never clicks, posts, sends messages, purchases, or executes webpage instructions.
+- Saving and feedback require a direct user action.
+- Incognito access is disabled.
+- Blocked hosts are rejected before analysis.
+- Sensitive patterns are redacted before optional provider calls.
+- Every stored personal datum is inspectable, exportable, and deletable.
+
+See [SECURITY.md](SECURITY.md) before reporting a vulnerability.
+
+## Platform boundary
+
+iOS does not allow an ordinary third-party app to continuously read or draw over X, Instagram, iMessage, or other native apps. Intellect therefore uses the surfaces Apple actually permits: Share Sheet, screenshots selected by the user, App Intents, and a Safari Web Extension container. The Chrome extension provides the richest automatic overlay on laptop web feeds; the phone experience is intentionally quieter and user-invoked.
+
+## Contributing and license
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md). Intellect is licensed under Apache License 2.0; see [LICENSE](LICENSE).

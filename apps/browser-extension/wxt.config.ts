@@ -1,0 +1,53 @@
+import { defineConfig } from 'wxt';
+
+export default defineConfig({
+  modules: ['@wxt-dev/module-react'],
+  srcDir: '.',
+  hooks: {
+    'build:manifestGenerated': (_wxt, manifest) => {
+      // WXT adds runtime content-script matches to host_permissions. Intellect
+      // deliberately grants page access at runtime, so keep those origins
+      // optional and avoid a broad install-time warning.
+      manifest.host_permissions = manifest.host_permissions?.filter(
+        (permission: string) => permission !== '<all_urls>',
+      );
+      manifest.optional_host_permissions = ['http://*/*', 'https://*/*'];
+    },
+  },
+  manifest: {
+    name: 'Intellect — Personal AI',
+    short_name: 'Intellect',
+    description: 'A private, local-first intelligence layer that shows what matters to you.',
+    version: '0.4.0',
+    minimum_chrome_version: '120',
+    permissions: ['storage', 'contextMenus', 'activeTab', 'scripting'],
+    optional_host_permissions: ['http://*/*', 'https://*/*'],
+    icons: {
+      16: 'icons/icon-16.png',
+      32: 'icons/icon-32.png',
+      48: 'icons/icon-48.png',
+      128: 'icons/icon-128.png',
+    },
+    action: {
+      default_title: 'Open Intellect',
+      default_icon: {
+        16: 'icons/icon-16.png',
+        32: 'icons/icon-32.png',
+      },
+    },
+    options_ui: {
+      page: 'options.html',
+      open_in_tab: true,
+    },
+    commands: {
+      'toggle-assistant': {
+        suggested_key: {
+          default: 'Alt+Shift+I',
+          mac: 'Command+Shift+I',
+        },
+        description: 'Open or close the intelligence panel',
+      },
+    },
+    incognito: 'not_allowed',
+  },
+});

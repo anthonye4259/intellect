@@ -1,0 +1,551 @@
+import {
+  extractPageContext,
+  getSocialPostSelectors,
+  isSocialFeedUrl,
+  type ExtractedPageContext,
+} from '@intellect/context-extraction';
+import type { AnalysisResult, PersonalizedInsight } from '@intellect/intelligence-engine';
+import type { SavedInsight } from '@intellect/personal-memory';
+import { mayAnalyzeUrl } from '@intellect/privacy';
+import type { ContentCommand, RuntimeResponse } from '../lib/messages';
+import { sendRuntimeMessage } from '../lib/messages';
+import { getSettings } from '../lib/storage';
+
+const CSS = `
+  :host { all: initial; color-scheme: light dark; }
+  *, *::before, *::after { box-sizing: border-box; }
+  button { font: inherit; }
+  .ia-launcher {
+    position: fixed; right: 18px; bottom: 18px; z-index: 2147483646;
+    width: 46px; height: 46px; border: 0; border-radius: 15px; cursor: pointer;
+    display: grid; place-items: center; color: #f6f0e7; font: 600 23px/1 ui-sans-serif, system-ui;
+    background: linear-gradient(145deg, #2c2925, #11100e); box-shadow: 0 12px 36px rgba(21,18,14,.28), inset 0 1px rgba(255,255,255,.14);
+    transition: transform .18s ease, box-shadow .18s ease; user-select: none;
+  }
+  .ia-launcher:hover { transform: translateY(-2px); box-shadow: 0 16px 42px rgba(21,18,14,.34), inset 0 1px rgba(255,255,255,.14); }
+  .ia-launcher:focus-visible, button:focus-visible { outline: 3px solid rgba(168,125,71,.38); outline-offset: 3px; }
+  .ia-dot { position: absolute; width: 8px; height: 8px; right: -1px; top: -1px; border-radius: 50%; background: #b27a3d; border: 2px solid Canvas; }
+  .ia-marker-layer { position: fixed; inset: 0; z-index: 2147483645; pointer-events: none; }
+  .ia-marker {
+    position: fixed; pointer-events: auto; width: 20px; height: 20px; border: 2px solid Canvas;
+    border-radius: 999px; padding: 0; cursor: pointer; background: #b87935; color: white;
+    box-shadow: 0 4px 14px rgba(48,34,20,.28); font: 800 10px/1 ui-sans-serif, system-ui;
+    transform: translate(-50%, -50%); transition: transform .15s ease, opacity .15s ease;
+  }
+  .ia-marker:hover { transform: translate(-50%, -50%) scale(1.14); }
+  .ia-marker[data-urgency="now"] { background: #b84a3c; }
+  .ia-marker[data-urgency="watch"] { background: #66736a; }
+  .ia-panel {
+    position: fixed; top: 14px; right: 14px; bottom: 14px; z-index: 2147483647;
+    width: min(390px, calc(100vw - 28px)); border: 1px solid rgba(92,76,57,.16); border-radius: 22px;
+    color: #26221d; background: rgba(250,248,244,.98); box-shadow: 0 24px 80px rgba(35,29,22,.24);
+    font: 14px/1.5 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    transform: translateX(calc(100% + 24px)); opacity: 0; transition: transform .24s cubic-bezier(.2,.8,.2,1), opacity .2s;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .ia-panel[data-open="true"] { transform: translateX(0); opacity: 1; }
+  .ia-header { height: 66px; display: flex; align-items: center; gap: 11px; padding: 0 17px; border-bottom: 1px solid rgba(82,68,50,.12); flex: 0 0 auto; }
+  .ia-mark { width: 32px; height: 32px; border-radius: 10px; background: #1d1a17; color: #f7f1e7; display: grid; place-items: center; font-size: 17px; }
+  .ia-title { min-width: 0; flex: 1; }
+  .ia-title strong { display: block; font-size: 14px; letter-spacing: -.01em; }
+  .ia-title span { display: block; color: #7b7166; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ia-icon-btn { border: 0; background: transparent; color: #81766b; width: 34px; height: 34px; border-radius: 10px; cursor: pointer; font-size: 18px; }
+  .ia-icon-btn:hover { background: rgba(70,57,43,.07); color: #28231e; }
+  .ia-body { overflow: auto; padding: 18px; flex: 1; scrollbar-width: thin; }
+  .ia-kicker { color: #9a6730; font-size: 10px; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; margin-bottom: 7px; }
+  .ia-hero { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 17px; }
+  .ia-score { width: 52px; height: 52px; border-radius: 50%; flex: 0 0 auto; display: grid; place-items: center; font-size: 14px; font-weight: 700; background: conic-gradient(#9e6a32 var(--score), #e8e2d9 0); position: relative; }
+  .ia-score::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: #faf8f4; }
+  .ia-score span { position: relative; }
+  .ia-hero h2 { font: 600 20px/1.16 ui-serif, Georgia, serif; letter-spacing: -.02em; margin: 1px 0 7px; color: #221f1b; }
+  .ia-hero p, .ia-muted { margin: 0; color: #6f665d; }
+  .ia-card { border: 1px solid rgba(90,72,52,.14); border-radius: 16px; background: #fffefa; padding: 14px; margin: 11px 0; box-shadow: 0 3px 12px rgba(70,55,36,.035); }
+  .ia-card-top { display: flex; gap: 9px; align-items: center; margin-bottom: 8px; }
+  .ia-badge { color: #8b5f30; background: #f5eadc; border-radius: 999px; padding: 3px 7px; font-size: 9px; font-weight: 750; text-transform: uppercase; letter-spacing: .08em; }
+  .ia-card h3 { font-size: 14px; line-height: 1.3; margin: 0; color: #29241f; }
+  .ia-card p { margin: 8px 0; color: #5c544b; }
+  .ia-quote { border-left: 2px solid #d6b78f; padding-left: 10px; color: #7a6e63 !important; font: italic 12px/1.5 ui-serif, Georgia, serif; }
+  .ia-action { color: #4a4138 !important; font-size: 12px; background: #f5f1ea; border-radius: 9px; padding: 8px 9px; }
+  .ia-impact { color: #38312b !important; border-left: 3px solid #b87935; padding: 8px 10px; background: #fbf4e9; border-radius: 0 9px 9px 0; }
+  .ia-meta { display: flex; flex-wrap: wrap; gap: 5px; margin: 9px 0; }
+  .ia-meta span { border-radius: 999px; padding: 3px 7px; background: #eee8df; color: #6d6258; font-size: 9px; }
+  .ia-confidence { color: #82766b; font-size: 10px; }
+  .ia-row { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-top: 11px; }
+  .ia-button { border: 0; border-radius: 10px; padding: 8px 11px; cursor: pointer; background: #28231e; color: #fffaf2; font-size: 11px; font-weight: 650; }
+  .ia-button:hover { background: #151310; }
+  .ia-button.secondary { background: #f0ebe3; color: #51483f; }
+  .ia-button.secondary:hover { background: #e7dfd4; }
+  .ia-button.ghost { background: transparent; color: #807268; padding-inline: 7px; }
+  .ia-divider { height: 1px; background: rgba(82,68,50,.1); margin: 17px 0; }
+  .ia-status { padding: 10px 12px; border-radius: 11px; color: #695f55; background: #f2eee8; font-size: 11px; margin: 12px 0; }
+  .ia-status.warning { background: #fff4df; color: #7b562d; }
+  .ia-empty { min-height: 70%; display: grid; place-items: center; text-align: center; padding: 32px 12px; }
+  .ia-empty-inner { max-width: 280px; }
+  .ia-empty-icon { width: 50px; height: 50px; border-radius: 16px; margin: 0 auto 14px; display: grid; place-items: center; background: #eee8df; font-size: 22px; }
+  .ia-empty h2 { font: 600 21px/1.2 ui-serif, Georgia, serif; margin: 0 0 8px; color: #28231e; }
+  .ia-empty p { color: #746a60; margin: 0 0 17px; }
+  .ia-spinner { width: 25px; height: 25px; margin: 0 auto 15px; border-radius: 50%; border: 2px solid #e2d9ce; border-top-color: #8d6237; animation: ia-spin .8s linear infinite; }
+  @keyframes ia-spin { to { transform: rotate(360deg); } }
+  .ia-selection-chip { position: fixed; z-index: 2147483647; border: 0; border-radius: 10px; padding: 7px 10px; background: #1d1a17; color: #fff8ef; box-shadow: 0 8px 25px rgba(0,0,0,.24); cursor: pointer; font: 600 11px/1 ui-sans-serif, system-ui; }
+  .ia-selection { white-space: pre-wrap; border-left: 2px solid #d3b083; padding: 10px 0 10px 12px; color: #5f554b; font: italic 13px/1.55 ui-serif, Georgia, serif; margin-bottom: 16px; }
+  @media (prefers-color-scheme: dark) {
+    .ia-panel { color: #ece7df; background: rgba(28,26,23,.985); border-color: rgba(255,255,255,.1); }
+    .ia-header { border-color: rgba(255,255,255,.08); } .ia-title span, .ia-muted { color: #a9a097; }
+    .ia-icon-btn { color: #aba198; } .ia-icon-btn:hover { background: rgba(255,255,255,.07); color: #fff; }
+    .ia-hero h2, .ia-card h3, .ia-empty h2 { color: #f3eee7; } .ia-hero p, .ia-card p, .ia-empty p { color: #aaa198; }
+    .ia-score { background: conic-gradient(#c99356 var(--score), #47413b 0); } .ia-score::before { background: #1c1a17; }
+    .ia-card { background: #24211e; border-color: rgba(255,255,255,.09); box-shadow: none; }
+    .ia-quote { color: #b7ada2 !important; } .ia-action, .ia-status { color: #c2b8ad !important; background: #312d29; }
+    .ia-impact { color: #ddd3c8 !important; background: #302a24; } .ia-meta span { background: #39332e; color: #c9beb3; }
+    .ia-button { background: #eee7dd; color: #201d19; } .ia-button.secondary { background: #37322d; color: #d6cdc3; }
+    .ia-empty-icon { background: #302c27; } .ia-divider { background: rgba(255,255,255,.08); }
+  }
+  @media (prefers-reduced-motion: reduce) { .ia-panel, .ia-launcher { transition: none; } .ia-spinner { animation-duration: 1.5s; } }
+`;
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>'"]/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    "'": '&#39;',
+    '"': '&quot;',
+  })[character] ?? character);
+}
+
+interface TextPoint {
+  node: Text;
+  offset: number;
+}
+
+function normalizedTextMap(root: Element): { text: string; points: TextPoint[] } {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest('[data-intellect-root], script, style, noscript')) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  let text = '';
+  const points: TextPoint[] = [];
+  let previousWasSpace = true;
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    for (let offset = 0; offset < node.data.length; offset += 1) {
+      const character = node.data[offset] ?? '';
+      if (/\s/.test(character)) {
+        if (!previousWasSpace) {
+          text += ' ';
+          points.push({ node, offset });
+          previousWasSpace = true;
+        }
+      } else {
+        text += character.toLowerCase();
+        points.push({ node, offset });
+        previousWasSpace = false;
+      }
+    }
+  }
+  if (text.endsWith(' ')) {
+    text = text.slice(0, -1);
+    points.pop();
+  }
+  return { text, points };
+}
+
+function rangeForQuote(root: Element, quote: string): Range | undefined {
+  const normalizedQuote = quote.toLowerCase().replace(/\s+/g, ' ').trim();
+  if (normalizedQuote.length < 3) return undefined;
+  const mapped = normalizedTextMap(root);
+  const startIndex = mapped.text.indexOf(normalizedQuote);
+  if (startIndex < 0) return undefined;
+  const start = mapped.points[startIndex];
+  const end = mapped.points[startIndex + normalizedQuote.length - 1];
+  if (!start || !end) return undefined;
+  const range = document.createRange();
+  range.setStart(start.node, start.offset);
+  range.setEnd(end.node, Math.min(end.offset + 1, end.node.data.length));
+  return range;
+}
+
+function contextFingerprint(context: ExtractedPageContext): string {
+  return context.passages.map((passage) => `${passage.id}:${passage.text.slice(0, 80)}`).join('|');
+}
+
+function createSavedInsight(insight: PersonalizedInsight): SavedInsight {
+  return {
+    id: insight.id,
+    url: location.href,
+    title: insight.title,
+    summary: insight.explanation,
+    whyItMatters: insight.whyItMatters,
+    potentialEffect: insight.potentialEffect,
+    affectedAreas: insight.affectedAreas,
+    urgency: insight.urgency,
+    sourceQuote: insight.sourceQuote,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export default defineContentScript({
+  matches: ['<all_urls>'],
+  registration: 'runtime',
+  runAt: 'document_idle',
+  async main() {
+    if (window.top !== window || document.querySelector('[data-intellect-root]')) return;
+    const settings = await getSettings();
+    if (!settings.assistantEnabled) return;
+
+    const host = document.createElement('div');
+    host.dataset.intellectRoot = 'true';
+    const shadow = host.attachShadow({ mode: 'closed' });
+    shadow.innerHTML = `
+      <style>${CSS}</style>
+      <div class="ia-marker-layer" aria-label="Intellect highlights"></div>
+      <button class="ia-launcher" aria-label="Open Intellect"><span aria-hidden="true">◇</span></button>
+      <aside class="ia-panel" data-open="false" role="dialog" aria-modal="false" aria-hidden="true" aria-label="Personal intelligence panel" inert>
+        <header class="ia-header">
+          <span class="ia-mark" aria-hidden="true">◇</span>
+          <div class="ia-title"><strong>Intellect</strong><span>${escapeHtml(document.title || location.hostname)}</span></div>
+          <button class="ia-icon-btn ia-settings" aria-label="Open settings">···</button>
+          <button class="ia-icon-btn ia-close" aria-label="Close panel">×</button>
+        </header>
+        <main class="ia-body" aria-live="polite"><div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">◇</div><h2>Quiet intelligence</h2><p>See the few things on this page that connect to your goals and interests.</p><button class="ia-button ia-analyze">Analyze this page</button></div></div></main>
+      </aside>
+    `;
+    document.documentElement.append(host);
+
+    const pageHighlightStyle = document.createElement('style');
+    pageHighlightStyle.dataset.intellectHighlightStyle = 'true';
+    pageHighlightStyle.textContent = `
+      ::highlight(intellect-relevant) {
+        color: inherit;
+        background-color: rgba(224, 174, 101, .34);
+        text-decoration: underline 2px rgba(174, 109, 44, .58);
+        text-underline-offset: 2px;
+      }
+    `;
+    (document.head || document.documentElement).append(pageHighlightStyle);
+
+    const launcher = shadow.querySelector<HTMLButtonElement>('.ia-launcher')!;
+    const panel = shadow.querySelector<HTMLElement>('.ia-panel')!;
+    const body = shadow.querySelector<HTMLElement>('.ia-body')!;
+    const markerLayer = shadow.querySelector<HTMLElement>('.ia-marker-layer')!;
+    let analysis: AnalysisResult | undefined;
+    let isOpen = false;
+    let selectionChip: HTMLButtonElement | undefined;
+    let analysisInFlight = false;
+    let lastFeedFingerprint = '';
+    let feedTimer: number | undefined;
+    let feedCooldownUntil = 0;
+    let markerTargets: Array<{ button: HTMLButtonElement; target: HTMLElement }> = [];
+
+    const setOpen = (open: boolean) => {
+      isOpen = open;
+      panel.dataset.open = String(open);
+      panel.setAttribute('aria-hidden', String(!open));
+      panel.inert = !open;
+      launcher.style.display = open ? 'none' : 'grid';
+      if (open) shadow.querySelector<HTMLButtonElement>('.ia-close')?.focus();
+      else launcher.focus();
+    };
+
+    const positionMarkers = () => {
+      for (const { button, target } of markerTargets) {
+        const rect = target.getBoundingClientRect();
+        const visible = rect.bottom >= 0 && rect.top <= window.innerHeight && rect.right >= 0;
+        button.hidden = !visible;
+        if (!visible) continue;
+        button.style.left = `${Math.min(window.innerWidth - 12, Math.max(12, rect.right + 10))}px`;
+        button.style.top = `${Math.min(window.innerHeight - 12, Math.max(12, rect.top + 18))}px`;
+      }
+    };
+
+    const clearHighlights = () => {
+      const cssRegistry = (globalThis.CSS as unknown as {
+        highlights?: { delete(name: string): boolean };
+      }).highlights;
+      cssRegistry?.delete('intellect-relevant');
+      document.querySelectorAll<HTMLElement>('[data-intellect-highlight]').forEach((element) => {
+        delete element.dataset.intellectHighlight;
+        element.style.removeProperty('background-image');
+        element.style.removeProperty('border-radius');
+      });
+      markerLayer.replaceChildren();
+      markerTargets = [];
+    };
+
+    const applyHighlights = (result: AnalysisResult) => {
+      clearHighlights();
+      if (!settings.passiveHighlights || settings.attentionMode === 'quiet') return;
+      const context = extractPageContext(document, location.href);
+      const byId = new Map(context.passages.map((passage) => [passage.id, passage]));
+      const ranges: Range[] = [];
+      const highlightLimit = settings.attentionMode === 'focus' ? 4 : 2;
+      for (const highlight of result.highlights.slice(0, highlightLimit)) {
+        const passage = byId.get(highlight.passageId);
+        if (!passage) continue;
+        const element = document.querySelector<HTMLElement>(passage.selector);
+        if (!element || element.closest('[data-intellect-root]')) continue;
+        const range = rangeForQuote(element, highlight.quote);
+        if (range) {
+          ranges.push(range);
+        } else {
+          element.dataset.intellectHighlight = 'true';
+          element.style.setProperty(
+            'background-image',
+            'linear-gradient(180deg, transparent 72%, rgba(221, 174, 105, .28) 72%)',
+            'important',
+          );
+          element.style.setProperty('border-radius', '3px', 'important');
+        }
+
+        const target = passage.containerSelector
+          ? document.querySelector<HTMLElement>(passage.containerSelector) ?? element
+          : element;
+        const marker = document.createElement('button');
+        marker.className = 'ia-marker';
+        marker.dataset.urgency = highlight.urgency;
+        marker.dataset.insightId = highlight.insightId;
+        marker.type = 'button';
+        marker.textContent = highlight.urgency === 'now' ? '!' : 'i';
+        marker.title = highlight.potentialEffect;
+        marker.setAttribute('aria-label', `Open insight: ${highlight.potentialEffect}`);
+        marker.addEventListener('click', () => {
+          setOpen(true);
+          body.querySelector<HTMLElement>(`[data-insight-id="${highlight.insightId}"]`)
+            ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        });
+        markerLayer.append(marker);
+        markerTargets.push({ button: marker, target });
+      }
+
+      const HighlightConstructor = (globalThis as typeof globalThis & {
+        Highlight?: new (...ranges: Range[]) => unknown;
+      }).Highlight;
+      const cssRegistry = (globalThis.CSS as unknown as {
+        highlights?: { set(name: string, highlight: unknown): void };
+      }).highlights;
+      if (ranges.length > 0 && HighlightConstructor && cssRegistry) {
+        cssRegistry.set('intellect-relevant', new HighlightConstructor(...ranges));
+      }
+      positionMarkers();
+    };
+
+    const bindResultActions = (result: AnalysisResult) => {
+      body.querySelectorAll<HTMLButtonElement>('[data-save]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const insight = result.insights.find((item) => item.id === button.dataset.save);
+          if (!insight) return;
+          const response = await sendRuntimeMessage({ type: 'SAVE_INSIGHT', insight: createSavedInsight(insight) });
+          button.textContent = response.ok ? 'Saved' : 'Try again';
+          button.disabled = response.ok;
+        });
+      });
+      body.querySelectorAll<HTMLButtonElement>('[data-feedback]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const insight = result.insights.find((item) => item.id === button.dataset.id);
+          const feedback = button.dataset.feedback === 'useful' ? 'useful' : 'not-useful';
+          if (!insight) return;
+          await sendRuntimeMessage({
+            type: 'SAVE_INSIGHT',
+            insight: { ...createSavedInsight(insight), feedback },
+          });
+          await sendRuntimeMessage({ type: 'FEEDBACK', insightId: insight.id, feedback });
+          button.parentElement?.querySelectorAll('button').forEach((item) => (item.disabled = true));
+        });
+      });
+      body.querySelector<HTMLButtonElement>('.ia-refresh')?.addEventListener('click', () => void runAnalysis('manual', true));
+      body.querySelector<HTMLButtonElement>('.ia-profile')?.addEventListener('click', () => void chrome.runtime.openOptionsPage());
+    };
+
+    const renderAnalysis = (result: AnalysisResult, cached = false) => {
+      analysis = result;
+      if (result.status === 'quiet') {
+        body.innerHTML = `<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">✓</div><div class="ia-kicker">Attention protected</div><h2>Nothing needs you here</h2><p>${escapeHtml(result.summary)}</p><div class="ia-status">Relevance ${result.relevanceScore}/100 · No model call needed</div><button class="ia-button secondary ia-refresh">Check again</button></div></div>`;
+        bindResultActions(result);
+        applyHighlights(result);
+        shadow.querySelector('.ia-dot')?.remove();
+        return;
+      }
+      const cards = result.insights
+        .map(
+          (insight) => `<article class="ia-card" data-insight-id="${escapeHtml(insight.id)}" data-passage-id="${escapeHtml(insight.passageId)}">
+            <div class="ia-card-top"><span class="ia-badge">${escapeHtml(insight.category)}</span><h3>${escapeHtml(insight.title)}</h3></div>
+            <p>${escapeHtml(insight.explanation)}</p>
+            <p><strong>Why Intellect noticed:</strong> ${escapeHtml(insight.whyItMatters)}</p>
+            <p class="ia-impact"><strong>How it could affect you:</strong> ${escapeHtml(insight.potentialEffect)}</p>
+            <div class="ia-meta"><span>${escapeHtml(insight.urgency)}</span>${insight.affectedAreas.map((area) => `<span>${escapeHtml(area)}</span>`).join('')}</div>
+            <p class="ia-quote">“${escapeHtml(insight.sourceQuote)}”</p>
+            ${insight.suggestedAction ? `<p class="ia-action"><strong>What you could do:</strong> ${escapeHtml(insight.suggestedAction)}</p>` : ''}
+            <details class="ia-confidence"><summary>${Math.round(insight.confidence * 100)}% confidence</summary><p>${escapeHtml(insight.confidenceReason)}</p></details>
+            <div class="ia-row"><button class="ia-button secondary" data-save="${escapeHtml(insight.id)}">Save</button><button class="ia-button ghost" data-feedback="useful" data-id="${escapeHtml(insight.id)}" aria-label="Useful insight">Useful</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not for me</button></div>
+          </article>`,
+        )
+        .join('');
+      body.innerHTML = `
+        <div class="ia-kicker">Personal intelligence</div>
+        <div class="ia-hero"><div class="ia-score" style="--score:${result.relevanceScore * 3.6}deg"><span>${result.relevanceScore}</span></div><div><h2>${escapeHtml(result.summary)}</h2><p>${escapeHtml(result.strongestReason)}</p></div></div>
+        ${result.provider.warning ? `<div class="ia-status warning">${escapeHtml(result.provider.warning)}</div>` : ''}
+        ${cards}
+        <div class="ia-divider"></div>
+        <div class="ia-row"><button class="ia-button secondary ia-refresh">Reanalyze</button><button class="ia-button ghost ia-profile">Edit profile</button></div>
+        <div class="ia-status">${cached ? 'Cached · ' : ''}${result.provider.used ? `${escapeHtml(result.provider.id)} / ${escapeHtml(result.provider.model ?? 'model')}` : 'Private local relevance'}${result.privacy.redactionCount ? ` · ${result.privacy.redactionCount} sensitive item(s) redacted` : ''}</div>`;
+      bindResultActions(result);
+      applyHighlights(result);
+      shadow.querySelector('.ia-dot')?.remove();
+      if (!isOpen) launcher.insertAdjacentHTML('beforeend', '<span class="ia-dot" aria-hidden="true"></span>');
+    };
+
+    const renderError = (message: string, code?: string) => {
+      body.innerHTML = `<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">!</div><h2>Couldn’t analyze this page</h2><p>${escapeHtml(message)}</p><div class="ia-row" style="justify-content:center"><button class="ia-button secondary ia-refresh">Try again</button>${code === 'PROFILE_REQUIRED' ? '<button class="ia-button ia-profile">Set up profile</button>' : ''}</div></div></div>`;
+      bindResultActions(analysis ?? ({ insights: [] } as unknown as AnalysisResult));
+    };
+
+    const runAnalysis = async (
+      intent: 'automatic' | 'manual',
+      force = false,
+      suppressLoading = false,
+    ) => {
+      if (analysisInFlight) return;
+      if (intent === 'manual') setOpen(true);
+      if (!suppressLoading) {
+        body.innerHTML = '<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-spinner"></div><h2>Finding what matters</h2><p>Reading the page locally before deciding whether a model is useful.</p></div></div>';
+      }
+      analysisInFlight = true;
+      try {
+        const context = extractPageContext(document, location.href, {
+          maxCharacters: settings.maxSourceCharacters * 2,
+        });
+        const fingerprint = contextFingerprint(context);
+        if (intent === 'automatic' && suppressLoading && !force && fingerprint === lastFeedFingerprint) return;
+        const response: RuntimeResponse = await sendRuntimeMessage({
+          type: 'ANALYZE_PAGE',
+          context,
+          intent,
+          force,
+        });
+        if (!response.ok || !('analysis' in response)) {
+          if (!response.ok && intent === 'automatic' && response.code === 'SITE_NOT_ALLOWED') {
+            if (suppressLoading) return;
+            body.innerHTML = '<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">◇</div><h2>Quiet intelligence</h2><p>Analyze only when you ask.</p><button class="ia-button ia-analyze">Analyze this page</button></div></div>';
+            body.querySelector<HTMLButtonElement>('.ia-analyze')?.addEventListener('click', () => void runAnalysis('manual'));
+            return;
+          }
+          if (!suppressLoading) {
+            if (response.ok) renderError('Unexpected response.');
+            else renderError(response.error, response.code);
+          }
+          return;
+        }
+        lastFeedFingerprint = fingerprint;
+        renderAnalysis(response.analysis, response.cached);
+      } catch (error) {
+        if (!suppressLoading) {
+          renderError(error instanceof Error ? error.message : 'Unexpected page-analysis error.');
+        }
+      } finally {
+        analysisInFlight = false;
+      }
+    };
+
+    const explainCurrentSelection = async (provided?: string) => {
+      const selection = provided?.trim() || document.getSelection()?.toString().trim() || '';
+      if (!selection) return;
+      setOpen(true);
+      body.innerHTML = `<div class="ia-kicker">Selected text</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><div class="ia-spinner"></div><p class="ia-muted" style="text-align:center">Building a contextual explanation…</p>`;
+      const response = await sendRuntimeMessage({
+        type: 'EXPLAIN_SELECTION',
+        selection,
+        title: document.title,
+        url: location.href,
+      });
+      if (!response.ok || !('explanation' in response)) {
+        if (response.ok) renderError('Unexpected response.');
+        else renderError(response.error, response.code);
+        return;
+      }
+      const result = response.explanation;
+      body.innerHTML = `<div class="ia-kicker">Contextual explanation</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><article class="ia-card"><h3>What it means</h3><p>${escapeHtml(result.explanation)}</p></article><article class="ia-card"><h3>Why it connects</h3><p>${escapeHtml(result.connection)}</p></article>${result.warning ? `<div class="ia-status warning">${escapeHtml(result.warning)}</div>` : ''}<div class="ia-status">${escapeHtml(result.provider)}</div>`;
+    };
+
+    launcher.addEventListener('click', () => {
+      setOpen(true);
+      if (!analysis) void runAnalysis('manual');
+    });
+    shadow.querySelector<HTMLButtonElement>('.ia-close')!.addEventListener('click', () => setOpen(false));
+    shadow.querySelector<HTMLButtonElement>('.ia-settings')!.addEventListener('click', () => void chrome.runtime.openOptionsPage());
+    body.querySelector<HTMLButtonElement>('.ia-analyze')!.addEventListener('click', () => void runAnalysis('manual'));
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && isOpen) setOpen(false);
+    });
+    let markerFrame = 0;
+    const refreshMarkerPositions = () => {
+      if (markerFrame) return;
+      markerFrame = requestAnimationFrame(() => {
+        markerFrame = 0;
+        positionMarkers();
+      });
+    };
+    window.addEventListener('resize', refreshMarkerPositions, { passive: true });
+    window.addEventListener('scroll', refreshMarkerPositions, { passive: true, capture: true });
+    document.addEventListener('mouseup', (event) => {
+      selectionChip?.remove();
+      selectionChip = undefined;
+      const selection = document.getSelection()?.toString().trim() ?? '';
+      if (selection.length < 12 || selection.length > 4000) return;
+      const mouse = event as MouseEvent;
+      selectionChip = document.createElement('button');
+      selectionChip.className = 'ia-selection-chip';
+      selectionChip.textContent = 'Explain with Intellect';
+      selectionChip.style.left = `${Math.min(mouse.clientX + 8, window.innerWidth - 160)}px`;
+      selectionChip.style.top = `${Math.max(8, mouse.clientY - 42)}px`;
+      selectionChip.addEventListener('click', () => {
+        selectionChip?.remove();
+        void explainCurrentSelection(selection);
+      });
+      shadow.append(selectionChip);
+    });
+
+    chrome.runtime.onMessage.addListener((command: ContentCommand, _sender, sendResponse) => {
+      if (command.type === 'INTELLECT_PING') {
+        sendResponse({ ok: true });
+        return;
+      }
+      if (command.type === 'INTELLECT_TOGGLE_PANEL') setOpen(!isOpen);
+      if (command.type === 'INTELLECT_TRIGGER_ANALYSIS') void runAnalysis('manual', true);
+      if (command.type === 'INTELLECT_SHOW_SELECTION') void explainCurrentSelection(command.selection);
+    });
+
+    if (
+      settings.autoAnalyze &&
+      mayAnalyzeUrl(location.href, settings.siteAccess, 'automatic')
+    ) {
+      window.setTimeout(() => void runAnalysis('automatic'), 900);
+
+      if (isSocialFeedUrl(location.href)) {
+        const postSelectors = getSocialPostSelectors(location.href);
+        const scheduleFeedAnalysis = () => {
+          if (feedTimer !== undefined) window.clearTimeout(feedTimer);
+          const delay = Math.max(1_200, feedCooldownUntil - Date.now());
+          feedTimer = window.setTimeout(() => {
+            feedTimer = undefined;
+            feedCooldownUntil = Date.now() + 8_000;
+            void runAnalysis('automatic', false, true);
+          }, delay);
+        };
+        const feedObserver = new MutationObserver((mutations) => {
+          const changed = mutations.some((mutation) => [...mutation.addedNodes].some((node) => {
+            if (!(node instanceof Element)) return false;
+            return postSelectors.some((selector) => node.matches(selector) || Boolean(node.querySelector(selector)));
+          }));
+          if (changed) scheduleFeedAnalysis();
+        });
+        feedObserver.observe(document.body, { childList: true, subtree: true });
+        window.addEventListener('scroll', scheduleFeedAnalysis, { passive: true });
+      }
+    }
+  },
+});

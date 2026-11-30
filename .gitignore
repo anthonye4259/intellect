@@ -1,0 +1,12 @@
+node_modules/
+.wxt/
+.output/
+dist/
+coverage/
+*.zip
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.key

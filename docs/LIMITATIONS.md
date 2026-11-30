@@ -1,0 +1,47 @@
+# Limitations and honest platform boundaries
+
+The source release is functional but has not received an independent security, privacy, or accessibility audit.
+
+## Phone overlays and native apps
+
+iOS does not let a normal third-party app continuously inspect or draw above X, Instagram, iMessage, or other native apps. Intellect does not claim otherwise. On iPhone it uses a PWA, native Share Sheet, explicitly selected screenshots, App Intents, and eventually a packaged Safari Web Extension. A system-wide invisible monitoring layer would violate the platform security model and user expectations.
+
+Android’s PWA Share Target is supported by installed Chromium-based browsers; iOS home-screen web apps do not expose the same reliable system share-target behavior. iPhone users can paste into the PWA immediately, while the native Share Extension requires a signed container app.
+
+## Apple tooling and distribution
+
+Full Xcode is required to compile, sign, simulate, or install the native iPhone targets because Command Line Tools do not contain the iOS SDK. Sideloading still requires Apple code signing; a free personal team may require periodic reinstalling. TestFlight, App Store distribution, stable entitlements, and notarization require publisher-owned Apple credentials.
+
+The current Mac artifact targets Intel macOS 12+, matching the development machine. It is ad-hoc signed and not notarized. Accessibility selection access is optional and must be granted once in System Preferences. Some apps do not expose selected text or bounds through Accessibility, in which case clipboard analysis remains the fallback.
+
+## Browser permissions
+
+Manual mode uses `activeTab`, which grants temporary access only after the user invokes the extension. Passive modes request optional origins at runtime and dynamically register content scripts on granted matches. “All except blocked” still means granting all HTTP(S) origins to Chrome; Intellect’s block list and exclusions then constrain analysis. Revoking all optional origins also disconnects provider and sync-server origins until they are granted again.
+
+## Sync credentials and hosting
+
+The server cannot decrypt data, but a pairing link contains both bearer token and decryption secret. Anyone who obtains it can read and overwrite the encrypted vault. Chrome stores it in session storage by default; background sync after restart requires explicit browser-local persistence. The phone PWA necessarily stores its pairing credentials inside that web app’s local browser storage.
+
+The bundled server is not a turnkey public SaaS. Cross-device use needs an HTTPS deployment with a persistent volume, backups, and proxy-level abuse controls. The local `127.0.0.1` server is reachable only from the same computer.
+
+Native Mac and native iOS clients do not yet implement the shared encrypted protocol. Extension and phone PWA are the current interoperable sync clients.
+
+## API keys
+
+Chrome extensions cannot directly use the operating-system keychain. Cloud keys are session-only by default. “Remember this key” stores it in extension-local browser storage and is explicitly less secure than a system keychain. Keys are never synced. The native clients currently expose only free deterministic local analysis.
+
+## Extraction and highlights
+
+Social sites change their DOM frequently. Adapters use several known selectors and generic fallbacks, but a site redesign can temporarily reduce extraction quality. Virtualized feeds may remove a post after it scrolls away; markers are therefore scoped to near-viewport content. Instagram and TikTok often expose less text on the web than in their native apps.
+
+CSS Custom Highlights support exact quote ranges when available. The fallback highlights the containing element. Protected browser pages, the Chrome Web Store, native PDF viewer internals, canvas apps, scanned PDFs, closed shadow roots, paywalls, and inaccessible content remain unavailable.
+
+## Model and relevance quality
+
+The zero-download local engine uses lexical relevance and feature-hashing retrieval. It is private, deterministic, and useful, but less semantically capable than a transformer model. Small Ollama models can be slow or return malformed JSON. Optional cloud providers can change model names, prices, free tiers, and rate limits. Intellect falls back locally and rejects ungrounded model output.
+
+Plausible effects are clearly labeled as personalized interpretation, not fact or professional advice. Users must verify the highlighted source before acting.
+
+## Release validation
+
+Automated tests cover extraction, relevance, privacy, grounding, providers, encryption, merge semantics, and the sync server. The production browser and PWA bundles compile locally. Swift sources parse and the native Mac app compiles on the current machine. The iOS workflow must run on GitHub’s Xcode-equipped macOS runner after publication; device behavior, Share Sheet presentation, App Intent discovery, signing, and store review require Apple infrastructure.

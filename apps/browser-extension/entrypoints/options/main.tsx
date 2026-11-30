@@ -1,0 +1,535 @@
+import { parseNaturalLanguageProfile, PersonalMemoryRepository, type MemoryRecord, type PersonalProfile, type SavedInsight } from '@intellect/personal-memory';
+import { Button, Card, LogoMark, Spinner } from '@intellect/shared-ui';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { ProviderId } from '@intellect/model-providers';
+import { sendRuntimeMessage } from '../../lib/messages';
+import { requestRequiredOrigins, revokeAllOptionalOrigins, syncPassiveContentRegistration } from '../../lib/permissions';
+import { IndexedDbVectorMemory } from '../../lib/vector-memory';
+import {
+  createSyncVault,
+  deleteSyncVault,
+  disconnectSync,
+  getSyncConfiguration,
+  pairSyncVault,
+  pairingLink,
+  recordSyncTombstone,
+  syncIfConnected,
+  syncNow,
+  type SyncConfiguration,
+} from '../../lib/sync';
+import {
+  ChromeStorageStore,
+  clearAnalysisCache,
+  DEFAULT_SETTINGS,
+  getDailyUsage,
+  getSettings,
+  hasProviderKey,
+  saveProviderKey,
+  saveSettings,
+  type AppSettings,
+  type DailyUsage,
+} from '../../lib/storage';
+import './style.css';
+
+type Tab = 'profile' | 'intelligence' | 'privacy' | 'memory' | 'sync';
+const memory = new PersonalMemoryRepository(new ChromeStorageStore());
+const semanticMemory = new IndexedDbVectorMemory();
+const PROVIDER_LABELS: Record<ProviderId, string> = {
+  ollama: 'Ollama · local',
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  gemini: 'Google Gemini',
+  openrouter: 'OpenRouter',
+};
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {hint && <span className="field-hint">{hint}</span>}
+      {children}
+    </label>
+  );
+}
+
+function ListField({ label, hint, value, onChange }: { label: string; hint?: string; value: string[]; onChange: (value: string[]) => void }) {
+  return (
+    <Field label={label} {...(hint ? { hint } : {})}>
+      <textarea
+        rows={3}
+        value={value.join('\n')}
+        onChange={(event) => onChange(event.target.value.split('\n').map((item) => item.trim()).filter(Boolean))}
+        placeholder="One item per line"
+      />
+    </Field>
+  );
+}
+
+function Toggle({ checked, onChange, label, description }: { checked: boolean; onChange: (value: boolean) => void; label: string; description: string }) {
+  return (
+    <label className="toggle-row">
+      <span><strong>{label}</strong><small>{description}</small></span>
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+    </label>
+  );
+}
+
+function App() {
+  const [tab, setTab] = useState<Tab>('profile');
+  const [profile, setProfile] = useState<PersonalProfile>();
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [insights, setInsights] = useState<SavedInsight[]>([]);
+  const [records, setRecords] = useState<MemoryRecord[]>([]);
+  const [usage, setUsage] = useState<DailyUsage>();
+  const [onboardingText, setOnboardingText] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [rememberKey, setRememberKey] = useState(false);
+  const [keyConfigured, setKeyConfigured] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error' | 'neutral'; text: string }>();
+  const [syncConfiguration, setSyncConfiguration] = useState<SyncConfiguration>();
+  const [syncServer, setSyncServer] = useState('http://127.0.0.1:8787');
+  const [pairingInput, setPairingInput] = useState('');
+  const [rememberSync, setRememberSync] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+
+  const activeProvider = settings.providerSettings[settings.activeProvider];
+  const isOnboarding = useMemo(() => !profile?.onboardingText, [profile]);
+
+  useEffect(() => {
+    void Promise.all([memory.getProfile(), getSettings(), memory.listInsights(), memory.listRecords(), getDailyUsage()]).then(
+      ([loadedProfile, loadedSettings, loadedInsights, loadedRecords, loadedUsage]) => {
+        setProfile(loadedProfile);
+        setOnboardingText(loadedProfile.onboardingText);
+        setSettings(loadedSettings);
+        setInsights(loadedInsights);
+        setRecords(loadedRecords);
+        setUsage(loadedUsage);
+        setBusy(false);
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    void getSyncConfiguration().then((configuration) => {
+      setSyncConfiguration(configuration);
+      if (configuration) {
+        setSyncServer(configuration.serverUrl);
+        setRememberSync(configuration.rememberCredentials);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    setApiKey('');
+    setRememberKey(Boolean(activeProvider.rememberKey));
+    void hasProviderKey(settings.activeProvider).then(setKeyConfigured);
+  }, [settings.activeProvider, activeProvider.rememberKey]);
+
+  const updateProfile = <K extends keyof PersonalProfile>(key: K, value: PersonalProfile[K]) => {
+    setProfile((current) => (current ? { ...current, [key]: value } : current));
+  };
+
+  const draftProfile = () => {
+    if (!profile || !onboardingText.trim()) return;
+    setProfile(parseNaturalLanguageProfile(onboardingText, profile));
+    setNotice({ tone: 'neutral', text: 'Drafted locally. Review every field, then save to confirm it.' });
+  };
+
+  const saveProfile = async () => {
+    if (!profile) return;
+    await memory.saveProfile({ ...profile, onboardingText });
+    await clearAnalysisCache();
+    const snapshot = await memory.exportAll();
+    await semanticMemory.sync(snapshot);
+    setProfile(snapshot.profile);
+    void syncIfConnected().catch(() => undefined);
+    setNotice({ tone: 'success', text: 'Profile saved locally. Future analysis will use these confirmed details.' });
+  };
+
+  const updateProvider = (patch: Partial<typeof activeProvider>) => {
+    setSettings((current) => ({
+      ...current,
+      providerSettings: {
+        ...current.providerSettings,
+        [current.activeProvider]: { ...current.providerSettings[current.activeProvider], ...patch },
+      },
+    }));
+  };
+
+  const saveIntelligence = async () => {
+    const next = {
+      ...settings,
+      providerSettings: {
+        ...settings.providerSettings,
+        [settings.activeProvider]: {
+          ...activeProvider,
+          rememberKey,
+        },
+      },
+    };
+    const permissionGranted = await requestRequiredOrigins(next);
+    await saveSettings(next);
+    if (settings.activeProvider !== 'ollama' && apiKey.trim()) {
+      await saveProviderKey(settings.activeProvider, apiKey, rememberKey);
+      setApiKey('');
+      setKeyConfigured(true);
+    }
+    await clearAnalysisCache();
+    const saved = await getSettings();
+    await syncPassiveContentRegistration(saved);
+    setSettings(saved);
+    void syncIfConnected().catch(() => undefined);
+    setNotice(
+      permissionGranted
+        ? { tone: 'success', text: 'Intelligence settings and site access saved.' }
+        : { tone: 'error', text: 'Settings saved, but Chrome did not grant the requested site or provider access.' },
+    );
+  };
+
+  const testProvider = async () => {
+    await saveIntelligence();
+    setNotice({ tone: 'neutral', text: 'Checking the provider…' });
+    const response = await sendRuntimeMessage({ type: 'TEST_PROVIDER', providerId: settings.activeProvider });
+    setNotice(
+      response.ok && 'message' in response
+        ? { tone: 'success', text: response.message }
+        : response.ok
+          ? { tone: 'error', text: 'Unexpected provider response.' }
+          : { tone: 'error', text: response.error },
+    );
+  };
+
+  const exportMemory = async () => {
+    const snapshot = await memory.exportAll();
+    const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `intellect-memory-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const deleteMemory = async () => {
+    if (!confirm('Delete your profile, memories, and saved insights from this browser? This cannot be undone.')) return;
+    const previous = await memory.exportAll();
+    await Promise.all([
+      ...previous.records.map((record) => recordSyncTombstone('record', record.id)),
+      ...previous.insights.map((insight) => recordSyncTombstone('insight', insight.id)),
+    ]);
+    await memory.deleteAll();
+    await semanticMemory.deleteAll().catch(() => undefined);
+    await clearAnalysisCache();
+    const next = await memory.getProfile();
+    setProfile(next);
+    setOnboardingText('');
+    setInsights([]);
+    setRecords([]);
+    setTab('profile');
+    setNotice({ tone: 'success', text: 'All personal memory was deleted from this browser.' });
+    void syncIfConnected().catch(() => undefined);
+  };
+
+  const setMemoryStatus = async (id: string, status: 'confirmed' | 'inferred') => {
+    await memory.setRecordStatus(id, status);
+    const snapshot = await memory.exportAll();
+    await semanticMemory.sync(snapshot);
+    await clearAnalysisCache();
+    setRecords(snapshot.records);
+    setNotice({
+      tone: 'success',
+      text: status === 'confirmed' ? 'Memory confirmed and available for personalization.' : 'Memory moved back to review.',
+    });
+    void syncIfConnected().catch(() => undefined);
+  };
+
+  const deleteMemoryRecord = async (id: string) => {
+    await memory.deleteRecord(id);
+    await recordSyncTombstone('record', id);
+    const snapshot = await memory.exportAll();
+    await semanticMemory.sync(snapshot);
+    await clearAnalysisCache();
+    setRecords(snapshot.records);
+    void syncIfConnected().catch(() => undefined);
+  };
+
+  const deleteSavedInsight = async (id: string) => {
+    await memory.deleteInsight(id);
+    await recordSyncTombstone('insight', id);
+    const snapshot = await memory.exportAll();
+    await semanticMemory.sync(snapshot);
+    await clearAnalysisCache();
+    setInsights(snapshot.insights);
+    void syncIfConnected().catch(() => undefined);
+  };
+
+  const reloadSyncedState = async (configuration: SyncConfiguration) => {
+    const [snapshot, loadedSettings] = await Promise.all([memory.exportAll(), getSettings()]);
+    setProfile(snapshot.profile);
+    setOnboardingText(snapshot.profile.onboardingText);
+    setRecords(snapshot.records);
+    setInsights(snapshot.insights);
+    setSettings(loadedSettings);
+    setSyncConfiguration(configuration);
+  };
+
+  const runSyncAction = async (action: () => Promise<SyncConfiguration>, success: string) => {
+    setSyncBusy(true);
+    setNotice({ tone: 'neutral', text: 'Synchronizing encrypted memory…' });
+    try {
+      const configuration = await action();
+      await reloadSyncedState(configuration);
+      setNotice({ tone: 'success', text: success });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Sync failed.' });
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const copyPairingLink = async () => {
+    if (!syncConfiguration) return;
+    try {
+      await navigator.clipboard.writeText(pairingLink(syncConfiguration));
+      setNotice({ tone: 'success', text: 'Private pairing link copied. Treat it like a password.' });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not copy the pairing link.' });
+    }
+  };
+
+  const disconnect = async () => {
+    await disconnectSync();
+    setSyncConfiguration(undefined);
+    setPairingInput('');
+    setNotice({ tone: 'success', text: 'This device was disconnected. The encrypted remote vault was not deleted.' });
+  };
+
+  const deleteRemoteVault = async () => {
+    if (!confirm('Permanently delete the encrypted remote vault for every paired device? Local memory will remain on each device.')) return;
+    setSyncBusy(true);
+    try {
+      await deleteSyncVault();
+      setSyncConfiguration(undefined);
+      setPairingInput('');
+      setNotice({ tone: 'success', text: 'The encrypted remote vault was permanently deleted. Local memory was kept.' });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not delete the remote vault.' });
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const revokeSiteAccess = async () => {
+    const next: AppSettings = {
+      ...settings,
+      autoAnalyze: false,
+      siteAccess: { ...settings.siteAccess, mode: 'manual' },
+    };
+    const revoked = await revokeAllOptionalOrigins();
+    await saveSettings(next);
+    await syncPassiveContentRegistration(next);
+    setSettings(next);
+    setNotice({
+      tone: revoked ? 'success' : 'error',
+      text: revoked
+        ? 'All optional website and provider access was revoked. Manual local relevance still works on click.'
+        : 'Chrome could not revoke one or more optional origins. Review this extension’s site settings in Chrome.',
+    });
+  };
+
+  if (busy || !profile) return <div className="loading-page"><Spinner label="Opening your private workspace" /></div>;
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand"><LogoMark size={36} /><div><strong>Intellect</strong><span>Personal AI</span></div></div>
+        <nav aria-label="Settings sections">
+          {(['profile', 'intelligence', 'privacy', 'memory', 'sync'] as Tab[]).map((item) => (
+            <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>
+              <span aria-hidden="true">{item === 'profile' ? '○' : item === 'intelligence' ? '◇' : item === 'privacy' ? '□' : item === 'sync' ? '↕' : '⌁'}</span>
+              {item[0]?.toUpperCase()}{item.slice(1)}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-note"><span className="privacy-dot" />Local-first<br /><small>Your profile stays in this browser.</small></div>
+      </aside>
+
+      <main className="main">
+        {notice && <div className={`notice ${notice.tone}`} role="status"><span>{notice.text}</span><button onClick={() => setNotice(undefined)} aria-label="Dismiss">×</button></div>}
+
+        {tab === 'profile' && (
+          <section>
+            <div className="page-heading"><div><p className="eyebrow">Your perspective</p><h1>{isOnboarding ? 'Teach it what matters to you.' : 'Your personal profile'}</h1><p>Only information you review and save becomes confirmed memory.</p></div><Button onClick={saveProfile}>Save profile</Button></div>
+            <Card className="onboarding-card">
+              <div className="step-number">01</div><div><h2>Start in your own words</h2><p>Describe your work, interests, goals, current projects, and how you prefer information explained.</p></div>
+              <textarea className="natural-input" rows={7} value={onboardingText} onChange={(event) => setOnboardingText(event.target.value)} placeholder="I lead product at a climate-tech startup. I'm currently exploring…" />
+              <div className="card-footer"><span>Parsed locally — no model call</span><Button variant="secondary" onClick={draftProfile}>Draft editable profile</Button></div>
+            </Card>
+            <div className="section-title"><span>02</span><div><h2>Review what the assistant knows</h2><p>Remove anything incorrect or too personal before saving.</p></div></div>
+            <div className="form-grid">
+              <Field label="Professional background"><textarea rows={4} value={profile.professionalBackground} onChange={(event) => updateProfile('professionalBackground', event.target.value)} /></Field>
+              <ListField label="Expertise and education" value={profile.educationExpertise} onChange={(value) => updateProfile('educationExpertise', value)} />
+              <ListField label="Interests" value={profile.interests} onChange={(value) => updateProfile('interests', value)} />
+              <ListField label="Current projects" value={profile.currentProjects} onChange={(value) => updateProfile('currentProjects', value)} />
+              <ListField label="Short-term goals" value={profile.shortTermGoals} onChange={(value) => updateProfile('shortTermGoals', value)} />
+              <ListField label="Long-term ambitions" value={profile.longTermGoals} onChange={(value) => updateProfile('longTermGoals', value)} />
+              <ListField label="Career objectives" value={profile.careerObjectives} onChange={(value) => updateProfile('careerObjectives', value)} />
+              <ListField label="Business interests" value={profile.businessInterests} onChange={(value) => updateProfile('businessInterests', value)} />
+              <ListField label="Learning objectives" value={profile.learningObjectives} onChange={(value) => updateProfile('learningObjectives', value)} />
+              <ListField label="What you already know" hint="Helps avoid over-explaining familiar concepts." value={profile.existingKnowledge} onChange={(value) => updateProfile('existingKnowledge', value)} />
+              <ListField label="People and organizations" value={profile.peopleOrganizations} onChange={(value) => updateProfile('peopleOrganizations', value)} />
+              <ListField label="Current decisions and challenges" value={profile.decisionsChallenges} onChange={(value) => updateProfile('decisionsChallenges', value)} />
+              <ListField label="Information preferences" value={profile.informationPreferences} onChange={(value) => updateProfile('informationPreferences', value)} />
+              <ListField label="Communication preferences" value={profile.communicationPreferences} onChange={(value) => updateProfile('communicationPreferences', value)} />
+            </div>
+            <div className="bottom-actions"><Button onClick={saveProfile}>Save confirmed profile</Button></div>
+          </section>
+        )}
+
+        {tab === 'intelligence' && (
+          <section>
+            <div className="page-heading"><div><p className="eyebrow">Model routing</p><h1>Works instantly. Deeper AI is optional.</h1><p>Private relevance analysis runs with no account, key, Terminal command, or model download.</p></div><Button onClick={saveIntelligence}>Save settings</Button></div>
+            <Card className="instant-card">
+              <div className="card-heading"><div><h2>Instant local analysis</h2><p>This is always available and is the default first-run experience.</p></div><span className="status-pill ready">Ready</span></div>
+              <p>Intellect extracts the page, compares it with your profile, finds the strongest connections, and grounds every highlight in exact page text—all inside Chrome.</p>
+            </Card>
+            <div className="provider-grid">
+              {(Object.keys(PROVIDER_LABELS) as ProviderId[]).map((id) => (
+                <button key={id} className={`provider-card ${settings.activeProvider === id ? 'selected' : ''}`} onClick={() => setSettings((current) => ({ ...current, activeProvider: id }))}>
+                  <span className="provider-icon">{id === 'ollama' ? '⌂' : '◇'}</span><strong>{PROVIDER_LABELS[id]}</strong><small>{id === 'ollama' ? 'Optional · free · on-device' : id === 'openrouter' ? 'Optional · free and paid routes' : 'Optional · bring your own key'}</small>
+                </button>
+              ))}
+            </div>
+            <Card>
+              <div className="card-heading"><div><h2>{PROVIDER_LABELS[settings.activeProvider]}</h2><p>{settings.activeProvider === 'ollama' ? 'Optional deeper writing and explanation. Ollama must be running on this computer.' : `Optional deeper writing and explanation. Keys are ${rememberKey ? 'stored in browser local storage' : 'kept only for this browser session'}.`}</p></div><span className={`status-pill ${activeProvider.enabled && (settings.activeProvider === 'ollama' || keyConfigured) ? 'ready' : ''}`}>{!activeProvider.enabled ? 'Optional' : settings.activeProvider === 'ollama' ? 'Enabled' : keyConfigured ? 'Key configured' : 'Needs key'}</span></div>
+              <div className="form-grid compact">
+                <Field label="Model"><input value={activeProvider.model} onChange={(event) => updateProvider({ model: event.target.value })} /></Field>
+                <Field label="Base URL"><input value={activeProvider.baseUrl} onChange={(event) => updateProvider({ baseUrl: event.target.value })} /></Field>
+              </div>
+              {settings.activeProvider === 'ollama' ? <div className="command-box"><code>ollama pull {activeProvider.model}</code><span>then keep Ollama running</span></div> : <>
+                <Field label={keyConfigured ? 'Replace API key' : 'API key'} hint="The key is never included in exports or logs."><input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={keyConfigured ? 'A key is already configured' : 'Paste a provider key'} /></Field>
+                <Toggle checked={rememberKey} onChange={setRememberKey} label="Remember this key" description="Opt in to browser-local persistence. Leave off to forget it when Chrome closes." />
+              </>}
+              <Toggle checked={activeProvider.enabled} onChange={(enabled) => updateProvider({ enabled })} label="Use this provider for deeper analysis" description="When off, Intellect uses deterministic local relevance only." />
+              <div className="card-footer"><span>No content is sent before local relevance passes the threshold.</span><Button variant="secondary" onClick={testProvider}>Test connection</Button></div>
+            </Card>
+            <Card>
+              <h2>Attention and cost controls</h2>
+              <div className="segmented" aria-label="Attention mode">
+                {(['quiet', 'assist', 'focus'] as const).map((attentionMode) => (
+                  <button key={attentionMode} className={settings.attentionMode === attentionMode ? 'active' : ''} onClick={() => setSettings((current) => ({ ...current, attentionMode }))}>
+                    {attentionMode === 'quiet' ? 'Quiet recap' : attentionMode === 'assist' ? 'Assist' : 'Focus'}
+                  </button>
+                ))}
+              </div>
+              <p className="field-hint">Quiet keeps the page clean, Assist shows at most two subtle markers, and Focus can show up to four.</p>
+              <div className="range-field"><label>Relevance threshold <strong>{settings.relevanceThreshold}</strong></label><input type="range" min="10" max="70" value={settings.relevanceThreshold} onChange={(event) => setSettings((current) => ({ ...current, relevanceThreshold: Number(event.target.value) }))} /><small>Higher means fewer interruptions and model calls.</small></div>
+              <div className="form-grid compact"><Field label="Maximum cloud calls per day"><input type="number" min="1" max="500" value={settings.maxModelCallsPerDay} onChange={(event) => setSettings((current) => ({ ...current, maxModelCallsPerDay: Number(event.target.value) }))} /></Field><Field label="Maximum source characters"><input type="number" min="2000" max="50000" step="1000" value={settings.maxSourceCharacters} onChange={(event) => setSettings((current) => ({ ...current, maxSourceCharacters: Number(event.target.value) }))} /></Field></div>
+              {usage && <div className="usage-line"><span>Today</span><strong>{usage.calls} cloud calls</strong><span>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</span></div>}
+            </Card>
+          </section>
+        )}
+
+        {tab === 'privacy' && (
+          <section>
+            <div className="page-heading"><div><p className="eyebrow">Boundaries</p><h1>You decide where it can look.</h1><p>Private browsing is disabled, and blocked sites are never analyzed.</p></div><Button onClick={saveIntelligence}>Save settings</Button></div>
+            <Card>
+              <Toggle checked={settings.assistantEnabled} onChange={(assistantEnabled) => setSettings((current) => ({ ...current, assistantEnabled }))} label="Assistant enabled" description="Shows the unobtrusive launcher on webpages." />
+              <Toggle checked={settings.autoAnalyze} onChange={(autoAnalyze) => setSettings((current) => ({ ...current, autoAnalyze }))} label="Automatic passive analysis" description="Still respects the access policy below and filters locally first." />
+              <Toggle checked={settings.passiveHighlights} onChange={(passiveHighlights) => setSettings((current) => ({ ...current, passiveHighlights }))} label="Inline highlights" description="Adds a subtle highlight to relevant source passages." />
+              <Toggle checked={settings.siteAccess.redactSensitiveData} onChange={(redactSensitiveData) => setSettings((current) => ({ ...current, siteAccess: { ...current.siteAccess, redactSensitiveData } }))} label="Redact sensitive fields" description="Removes email, phone, payment, credential, and token patterns before model calls." />
+            </Card>
+            <Card>
+              <h2>Automatic site access</h2><p>Manual analysis always requires a click and still respects the block list.</p>
+              <div className="segmented">
+                {(['manual', 'allow-list', 'allow-all'] as const).map((mode) => <button key={mode} className={settings.siteAccess.mode === mode ? 'active' : ''} onClick={() => setSettings((current) => ({ ...current, siteAccess: { ...current.siteAccess, mode } }))}>{mode === 'manual' ? 'Manual only' : mode === 'allow-list' ? 'Allowed sites' : 'All except blocked'}</button>)}
+              </div>
+              <div className="form-grid compact">
+                <Field label="Allowed hosts" hint="Used only in Allowed sites mode. One hostname per line."><textarea rows={5} value={settings.siteAccess.allowedHosts.join('\n')} onChange={(event) => setSettings((current) => ({ ...current, siteAccess: { ...current.siteAccess, allowedHosts: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) } }))} placeholder="example.com\n*.research.org" /></Field>
+                <Field label="Blocked hosts" hint="Always wins over every other setting."><textarea rows={5} value={settings.siteAccess.blockedHosts.join('\n')} onChange={(event) => setSettings((current) => ({ ...current, siteAccess: { ...current.siteAccess, blockedHosts: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) } }))} placeholder="bank.example\nmail.example" /></Field>
+              </div>
+              <div className="card-footer"><span>Revoking also disconnects model-provider origins until you test or save them again.</span><Button variant="danger" onClick={revokeSiteAccess}>Revoke optional access</Button></div>
+            </Card>
+            <div className="privacy-principles"><div><span>01</span><strong>Local first</strong><p>Extraction, redaction, memory, and relevance run in your browser.</p></div><div><span>02</span><strong>Visible analysis</strong><p>The panel shows which provider ran and whether content was redacted.</p></div><div><span>03</span><strong>No silent memory</strong><p>Inferences never become confirmed profile data without your approval.</p></div></div>
+          </section>
+        )}
+
+        {tab === 'memory' && (
+          <section>
+            <div className="page-heading"><div><p className="eyebrow">Ownership</p><h1>Your memory, in plain sight.</h1><p>Inspect, export, or erase the assistant’s local state at any time.</p></div><div className="heading-actions"><Button variant="secondary" onClick={exportMemory}>Export JSON</Button><Button variant="danger" onClick={deleteMemory}>Delete all</Button></div></div>
+            <div className="metrics"><Card><span>Saved insights</span><strong>{insights.length}</strong></Card><Card><span>Confirmed memories</span><strong>{records.filter((record) => record.status === 'confirmed').length}</strong><small>Used for personalization</small></Card><Card><span>Proposals to review</span><strong>{records.filter((record) => record.status === 'inferred').length}</strong><small>Never used until confirmed</small></Card></div>
+            <div className="section-title"><div><h2>Memory proposals</h2><p>Useful feedback can suggest a memory. You decide whether it becomes part of your confirmed context.</p></div></div>
+            {records.filter((record) => record.status === 'inferred').length === 0 ? <Card className="empty-memory compact-empty"><span>○</span><h2>No proposals waiting</h2><p>Nothing is silently added to your profile.</p></Card> : <div className="memory-proposals">{records.filter((record) => record.status === 'inferred').map((record) => <Card key={record.id}><div><span className="insight-date">Suggested from explicit feedback</span><h3>{record.content}</h3><p>Confidence {Math.round(record.confidence * 100)}% · This is not used until you approve it.</p></div><div className="memory-actions"><Button onClick={() => void setMemoryStatus(record.id, 'confirmed')}>Confirm</Button><Button variant="quiet" onClick={() => void deleteMemoryRecord(record.id)}>Dismiss</Button></div></Card>)}</div>}
+            {records.some((record) => record.status === 'confirmed') && <><div className="section-title"><div><h2>Confirmed memories</h2><p>Additional context you explicitly approved.</p></div></div><div className="memory-proposals">{records.filter((record) => record.status === 'confirmed').map((record) => <Card key={record.id}><div><span className="insight-date">{record.category}</span><h3>{record.content}</h3></div><div className="memory-actions"><Button variant="quiet" onClick={() => void setMemoryStatus(record.id, 'inferred')}>Review again</Button><Button variant="danger" onClick={() => void deleteMemoryRecord(record.id)}>Delete</Button></div></Card>)}</div></>}
+            <div className="section-title"><div><h2>Saved intelligence</h2><p>Source-backed items you explicitly kept.</p></div></div>
+            {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <div className="insight-list">{insights.map((insight) => <Card key={insight.id}><div><span className="insight-date">{new Date(insight.createdAt).toLocaleDateString()}</span><h3>{insight.title}</h3><p>{insight.whyItMatters}</p><a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a></div><div className="memory-actions">{insight.feedback && <span className="status-pill">{insight.feedback}</span>}<Button variant="quiet" onClick={() => void deleteSavedInsight(insight.id)}>Delete</Button></div></Card>)}</div>}
+          </section>
+        )}
+
+        {tab === 'sync' && (
+          <section>
+            <div className="page-heading">
+              <div>
+                <p className="eyebrow">Your devices</p>
+                <h1>One memory. End-to-end encrypted.</h1>
+                <p>Pair another browser without giving the sync server your profile, insights, settings, or encryption key.</p>
+              </div>
+              {syncConfiguration && <span className={`status-pill ${syncConfiguration.accessToken && syncConfiguration.secret ? 'ready' : ''}`}>{syncConfiguration.accessToken && syncConfiguration.secret ? 'Connected' : 'Locked'}</span>}
+            </div>
+
+            {!syncConfiguration ? (
+              <>
+                <Card className="sync-hero">
+                  <div className="sync-shield" aria-hidden="true">◇</div>
+                  <div><h2>Create your private vault</h2><p>The server sees an opaque encrypted blob. Your pairing link contains the only credentials and decryption secret, so treat it like a password.</p></div>
+                  <Field label="Sync server" hint="Use the bundled local server for testing or your own HTTPS deployment for multiple devices.">
+                    <input value={syncServer} onChange={(event) => setSyncServer(event.target.value)} placeholder="https://sync.example.com" />
+                  </Field>
+                  <Toggle checked={rememberSync} onChange={setRememberSync} label="Remember pairing credentials" description="Store them in this Chrome profile. Leave off to forget them when Chrome closes." />
+                  <div className="card-footer"><span>Nothing is uploaded until the encrypted vault is created.</span><Button disabled={syncBusy || !syncServer.trim()} onClick={() => void runSyncAction(() => createSyncVault(syncServer, rememberSync), 'Private vault created and synchronized.')}>{syncBusy ? 'Working…' : 'Create private vault'}</Button></div>
+                </Card>
+
+                <Card>
+                  <h2>Pair this browser</h2>
+                  <p>Paste a pairing link copied from another Intellect device. It is parsed locally and never sent as a URL.</p>
+                  <Field label="Private pairing link" hint="Starts with intellect://pair and includes the vault secret.">
+                    <textarea rows={4} value={pairingInput} onChange={(event) => setPairingInput(event.target.value)} placeholder="intellect://pair?..." />
+                  </Field>
+                  <Toggle checked={rememberSync} onChange={setRememberSync} label="Remember pairing credentials" description="Required for background synchronization after Chrome restarts." />
+                  <div className="bottom-actions"><Button disabled={syncBusy || !pairingInput.trim()} onClick={() => void runSyncAction(() => pairSyncVault(pairingInput, rememberSync), 'This browser is paired and synchronized.')}>{syncBusy ? 'Working…' : 'Pair and sync'}</Button></div>
+                </Card>
+              </>
+            ) : (
+              <>
+                <Card className="sync-status-card">
+                  <div className="card-heading"><div><h2>{syncConfiguration.accessToken && syncConfiguration.secret ? 'Encrypted sync is active' : 'Pairing credentials are locked'}</h2><p>{syncConfiguration.accessToken && syncConfiguration.secret ? 'Changes to saved intelligence and confirmed memory sync automatically.' : 'Credentials were session-only and Chrome has restarted. Pair this browser again to resume.'}</p></div><span className="sync-lock" aria-hidden="true">{syncConfiguration.accessToken && syncConfiguration.secret ? '●' : '○'}</span></div>
+                  <dl className="sync-details">
+                    <div><dt>Server</dt><dd>{syncConfiguration.serverUrl}</dd></div>
+                    <div><dt>Vault</dt><dd>{syncConfiguration.vaultId}</dd></div>
+                    <div><dt>Last sync</dt><dd>{syncConfiguration.lastSyncedAt ? new Date(syncConfiguration.lastSyncedAt).toLocaleString() : 'Not yet'}</dd></div>
+                    <div><dt>Credential storage</dt><dd>{syncConfiguration.rememberCredentials ? 'Remembered in Chrome' : 'This session only'}</dd></div>
+                  </dl>
+                  <div className="card-footer"><span>Cloud AI keys and website permissions never sync.</span><div className="heading-actions"><Button variant="secondary" disabled={syncBusy || !syncConfiguration.accessToken || !syncConfiguration.secret} onClick={() => void runSyncAction(syncNow, 'Encrypted memory is up to date.')}>{syncBusy ? 'Syncing…' : 'Sync now'}</Button><Button disabled={syncBusy || !syncConfiguration.accessToken || !syncConfiguration.secret} onClick={() => void copyPairingLink()}>Copy pairing link</Button></div></div>
+                </Card>
+                <Card>
+                  <h2>Device and vault controls</h2>
+                  <p>Disconnect removes credentials only from this browser. Delete vault permanently removes the encrypted copy from the server for every device.</p>
+                  <div className="sync-danger-actions"><Button variant="secondary" disabled={syncBusy} onClick={() => void disconnect()}>Disconnect this browser</Button><Button variant="danger" disabled={syncBusy || !syncConfiguration.accessToken} onClick={() => void deleteRemoteVault()}>Delete remote vault</Button></div>
+                </Card>
+              </>
+            )}
+
+            <div className="privacy-principles">
+              <div><span>01</span><strong>Encrypted before upload</strong><p>AES-GCM encryption happens locally with a key the server never receives.</p></div>
+              <div><span>02</span><strong>Conflict-safe</strong><p>Revision checks merge changes instead of silently overwriting another device.</p></div>
+              <div><span>03</span><strong>Open and portable</strong><p>Run the included server yourself and export your complete local memory at any time.</p></div>
+            </div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<App />);
