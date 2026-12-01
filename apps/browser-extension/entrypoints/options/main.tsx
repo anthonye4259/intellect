@@ -5,7 +5,13 @@ import { createRoot } from 'react-dom/client';
 import type { ProviderId } from '@intellect/model-providers';
 import type { ActionLogEntry } from '@intellect/action-engine';
 import { sendRuntimeMessage } from '../../lib/messages';
-import { requestRequiredOrigins, revokeAllOptionalOrigins, syncPassiveContentRegistration } from '../../lib/permissions';
+import {
+  enableBrowserAwareness,
+  hasBrowserAwarenessAccess,
+  requestRequiredOrigins,
+  revokeAllOptionalOrigins,
+  syncPassiveContentRegistration,
+} from '../../lib/permissions';
 import { IndexedDbVectorMemory } from '../../lib/vector-memory';
 import {
   createSyncVault,
@@ -95,6 +101,7 @@ function App() {
   const [pairingInput, setPairingInput] = useState('');
   const [rememberSync, setRememberSync] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [browserAwarenessActive, setBrowserAwarenessActive] = useState(false);
 
   const activeProvider = settings.providerSettings[settings.activeProvider];
   const isOnboarding = useMemo(() => !profile?.onboardingText, [profile]);
@@ -109,6 +116,7 @@ function App() {
         setRecords(loadedRecords);
         setUsage(loadedUsage);
         setBusy(false);
+        void hasBrowserAwarenessAccess(loadedSettings).then(setBrowserAwarenessActive);
       },
     );
   }, []);
@@ -341,12 +349,25 @@ function App() {
     await saveSettings(next);
     await syncPassiveContentRegistration(next);
     setSettings(next);
+    setBrowserAwarenessActive(false);
     setNotice({
       tone: revoked ? 'success' : 'error',
       text: revoked
         ? 'All optional website and provider access was revoked. Manual local relevance still works on click.'
         : 'Chrome could not revoke one or more optional origins. Review this extension’s site settings in Chrome.',
     });
+  };
+
+  const enableEveryTab = async () => {
+    setNotice({ tone: 'neutral', text: 'Waiting for Chrome’s one-time site-access approval…' });
+    const next = await enableBrowserAwareness(settings);
+    if (!next) {
+      setNotice({ tone: 'error', text: 'Site access was not granted. Automatic browser awareness remains off.' });
+      return;
+    }
+    setSettings(next);
+    setBrowserAwarenessActive(true);
+    setNotice({ tone: 'success', text: 'Browser awareness is active across ordinary Chrome tabs.' });
   };
 
   const saveAgentSetting = async (enabled: boolean) => {
@@ -477,6 +498,10 @@ function App() {
         {tab === 'privacy' && (
           <section>
             <div className="page-heading"><div><p className="eyebrow">Boundaries</p><h1>You decide where it can look.</h1><p>Private browsing is disabled, and blocked sites are never analyzed.</p></div><Button onClick={saveIntelligence}>Save settings</Button></div>
+            <Card className="awareness-settings-card">
+              <div className="card-heading"><div><h2>Automatic browser awareness</h2><p>One approval lets Intellect locally filter new pages and changing feeds across ordinary Chrome tabs.</p></div><span className={`status-pill ${browserAwarenessActive ? 'ready' : ''}`}>{browserAwarenessActive ? 'Active' : 'Off'}</span></div>
+              <div className="card-footer"><span>Chrome still blocks internal pages, the Web Store, and any host you exclude below.</span><Button onClick={() => void enableEveryTab()}>Enable for every tab</Button></div>
+            </Card>
             <Card>
               <Toggle checked={settings.assistantEnabled} onChange={(assistantEnabled) => setSettings((current) => ({ ...current, assistantEnabled }))} label="Assistant enabled" description="Shows the unobtrusive launcher on webpages." />
               <Toggle checked={settings.autoAnalyze} onChange={(autoAnalyze) => setSettings((current) => ({ ...current, autoAnalyze }))} label="Automatic passive analysis" description="Still respects the access policy below and filters locally first." />

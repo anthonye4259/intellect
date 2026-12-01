@@ -3,7 +3,15 @@ import { LogoMark } from '@intellect/shared-ui';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ContentCommand } from '../../lib/messages';
-import { ensureContentScript } from '../../lib/permissions';
+import {
+  activateExistingWebTabs,
+  browserAwarenessSettings,
+  enableBrowserAwareness,
+  ensureContentScript,
+  hasBrowserAwarenessAccess,
+  requestRequiredOrigins,
+  syncPassiveContentRegistration,
+} from '../../lib/permissions';
 import { ChromeStorageStore, getDailyUsage, getSettings, saveSettings, type AppSettings, type DailyUsage } from '../../lib/storage';
 import './style.css';
 
@@ -16,12 +24,14 @@ function App() {
   const [status, setStatus] = useState('Ready when something matters.');
   const [quickProfile, setQuickProfile] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
+  const [awarenessActive, setAwarenessActive] = useState(false);
 
   useEffect(() => {
     void Promise.all([getSettings(), memory.getProfile(), getDailyUsage()]).then(([loadedSettings, profile, loadedUsage]) => {
       setSettings(loadedSettings);
       setProfileReady(Boolean(profile.onboardingText));
       setUsage(loadedUsage);
+      void hasBrowserAwarenessAccess(loadedSettings).then(setAwarenessActive);
     });
   }, []);
 
@@ -30,7 +40,23 @@ function App() {
     const next = { ...settings, assistantEnabled: !settings.assistantEnabled };
     setSettings(next);
     await saveSettings(next);
+    await syncPassiveContentRegistration(next);
+    if (next.assistantEnabled) await activateExistingWebTabs(next);
+    setAwarenessActive(await hasBrowserAwarenessAccess(next));
     setStatus(next.assistantEnabled ? 'Assistant resumed.' : 'Assistant paused.');
+  };
+
+  const turnOnAwareness = async () => {
+    if (!settings) return;
+    setStatus('Waiting for Chrome’s one-time site approval…');
+    const next = await enableBrowserAwareness(settings);
+    if (!next) {
+      setStatus('Chrome site access was not granted. You can still analyze tabs manually.');
+      return;
+    }
+    setSettings(next);
+    setAwarenessActive(true);
+    setStatus('Browser awareness is active across ordinary web tabs.');
   };
 
   const analyze = async () => {
@@ -46,17 +72,35 @@ function App() {
   };
 
   const quickStart = async () => {
+    if (!settings) return;
+    const currentSettings = settings;
     const text = quickProfile.trim();
     if (!text) {
       setStatus('Tell Intellect one thing you care about first.');
       return;
     }
     setSavingProfile(true);
-    const current = await memory.getProfile();
-    await memory.saveProfile(parseNaturalLanguageProfile(text, { ...current, onboardingText: text }));
-    setProfileReady(true);
-    setStatus('Profile saved locally. Analyzing this page…');
-    await analyze();
+    try {
+      const requestedSettings = browserAwarenessSettings(currentSettings);
+      const permissionGranted = await requestRequiredOrigins(requestedSettings);
+      const current = await memory.getProfile();
+      await memory.saveProfile(parseNaturalLanguageProfile(text, { ...current, onboardingText: text }));
+      setProfileReady(true);
+      if (permissionGranted) {
+        const next = await enableBrowserAwareness(currentSettings);
+        if (next) {
+          setSettings(next);
+          setAwarenessActive(true);
+          setStatus('Profile saved. Browser awareness is now automatic.');
+        }
+      } else {
+        setStatus('Profile saved. Chrome site access was not granted, so automatic awareness remains off.');
+      }
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'The profile could not be saved.');
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   if (!settings) return <div className="loading">Opening…</div>;
@@ -65,8 +109,8 @@ function App() {
     <main>
       <header><div className="brand"><LogoMark size={31} /><div><strong>Intellect</strong><span>Personal AI</span></div></div><button className={`power ${settings.assistantEnabled ? 'on' : ''}`} onClick={toggleEnabled} aria-label={settings.assistantEnabled ? 'Pause assistant' : 'Enable assistant'}><span /></button></header>
       <section className="hero"><p className="eyebrow">{settings.providerSettings[settings.activeProvider].enabled ? settings.activeProvider : 'Instant local'}</p><h1>{profileReady ? 'Find the signal.' : 'What matters to you?'}</h1><p>{profileReady ? status : 'One sentence is enough. It stays in this browser and you can edit it anytime.'}</p></section>
-      {profileReady ? <button className="primary" onClick={analyze}>Analyze this page <span>⌘⇧I</span></button> : <div className="quick-start"><textarea autoFocus rows={3} value={quickProfile} onChange={(event) => setQuickProfile(event.target.value)} placeholder="I run a small business and care about AI, new customers, and practical opportunities." /><button className="primary" disabled={savingProfile} onClick={quickStart}>{savingProfile ? 'Saving…' : 'Save & analyze'} <span>→</span></button><button className="details-link" onClick={() => chrome.runtime.openOptionsPage()}>Use detailed setup instead</button></div>}
-      <div className="facts"><div><span className="dot" /><p><strong>{settings.autoAnalyze ? `${settings.attentionMode[0]?.toUpperCase()}${settings.attentionMode.slice(1)} mode` : 'Ready on click'}</strong><small>{settings.autoAnalyze ? settings.siteAccess.mode.replace('-', ' ') : 'No setup or model download'}</small></p></div><div><span>◇</span><p><strong>{settings.providerSettings[settings.activeProvider].enabled ? settings.providerSettings[settings.activeProvider].model : 'Private local analysis'}</strong><small>{usage?.calls ?? 0} cloud calls today</small></p></div></div>
+      {profileReady ? awarenessActive ? <div className="awareness-card"><div><span className="live-dot" /><p><strong>Browser awareness active</strong><small>New pages and changing feeds are analyzed automatically.</small></p></div><button className="secondary" onClick={analyze}>Analyze this tab now</button></div> : <div className="awareness-start"><button className="primary" onClick={() => void turnOnAwareness()}>Enable automatic awareness <span>One-time approval</span></button><button className="details-link" onClick={analyze}>Analyze only this tab</button></div> : <div className="quick-start"><textarea autoFocus rows={3} value={quickProfile} onChange={(event) => setQuickProfile(event.target.value)} placeholder="I run a small business and care about AI, new customers, and practical opportunities." /><p className="permission-note">Next, Chrome asks once for access to ordinary websites so Intellect can work automatically in every tab.</p><button className="primary" disabled={savingProfile} onClick={quickStart}>{savingProfile ? 'Starting…' : 'Save & enable awareness'} <span>→</span></button><button className="details-link" onClick={() => chrome.runtime.openOptionsPage()}>Use detailed setup instead</button></div>}
+      <div className="facts"><div><span className="dot" /><p><strong>{awarenessActive ? `${settings.attentionMode[0]?.toUpperCase()}${settings.attentionMode.slice(1)} awareness` : 'Manual until approved'}</strong><small>{awarenessActive ? 'All ordinary web tabs · blocked sites excluded' : 'Chrome requires one site-access approval'}</small></p></div><div><span>◇</span><p><strong>{settings.providerSettings[settings.activeProvider].enabled ? settings.providerSettings[settings.activeProvider].model : 'Private local analysis'}</strong><small>{usage?.calls ?? 0} cloud calls today</small></p></div></div>
       <footer><button onClick={() => chrome.runtime.openOptionsPage()}>Profile & settings</button><span>Memory stays local</span></footer>
     </main>
   );

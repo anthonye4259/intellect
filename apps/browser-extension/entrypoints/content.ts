@@ -606,6 +606,14 @@ export default defineContentScript({
     ) {
       window.setTimeout(() => void runAnalysis('automatic'), 900);
 
+      let observedUrl = location.href;
+      window.setInterval(() => {
+        if (location.href === observedUrl) return;
+        observedUrl = location.href;
+        if (!mayAnalyzeUrl(observedUrl, settings.siteAccess, 'automatic')) return;
+        window.setTimeout(() => void runAnalysis('automatic', true, true), 700);
+      }, 1_500);
+
       if (isSocialFeedUrl(location.href)) {
         const postSelectors = getSocialPostSelectors(location.href);
         const scheduleFeedAnalysis = () => {

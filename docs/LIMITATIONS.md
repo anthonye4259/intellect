@@ -18,6 +18,8 @@ The current Mac artifact targets Intel macOS 12+, matching the development machi
 
 Manual mode uses `activeTab`, which grants temporary access only after the user invokes the extension. Passive modes request optional origins at runtime and dynamically register content scripts on granted matches. “All except blocked” still means granting all HTTP(S) origins to Chrome; Intellect’s block list and exclusions then constrain analysis. Revoking all optional origins also disconnects provider and sync-server origins until they are granted again.
 
+Browser Awareness covers ordinary HTTP(S) tabs, including inactive loaded tabs, after one explicit Chrome permission approval. Chrome may suspend or discard inactive tabs; those tabs are analyzed after Chrome reloads them. Protected `chrome://` pages, the Chrome Web Store, extension pages, inaccessible embedded frames, canvas pixels, and DRM video remain unreadable.
+
 ## Sync credentials and hosting
 
 The server cannot decrypt data, but a pairing link contains both bearer token and decryption secret. Anyone who obtains it can read and overwrite the encrypted vault. Chrome stores it in session storage by default; background sync after restart requires explicit browser-local persistence. The phone PWA necessarily stores its pairing credentials inside that web app’s local browser storage.

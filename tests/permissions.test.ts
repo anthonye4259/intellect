@@ -1,4 +1,5 @@
-import { hostPatterns, passiveAccessPatterns } from '../apps/browser-extension/lib/permissions';
+import { browserAwarenessSettings, hostPatterns, passiveAccessPatterns } from '../apps/browser-extension/lib/permissions';
+import { DEFAULT_SETTINGS } from '../apps/browser-extension/lib/storage';
 import { describe, expect, it } from 'vitest';
 
 describe('runtime website permissions', () => {
@@ -34,5 +35,16 @@ describe('runtime website permissions', () => {
         redactSensitiveData: true,
       }).matches,
     ).toEqual([]);
+  });
+
+  it('turns one-time browser awareness on for every ordinary web tab', () => {
+    const settings = browserAwarenessSettings(DEFAULT_SETTINGS);
+    expect(settings.assistantEnabled).toBe(true);
+    expect(settings.autoAnalyze).toBe(true);
+    expect(settings.siteAccess.mode).toBe('allow-all');
+    expect(passiveAccessPatterns(settings.siteAccess).matches).toEqual([
+      'http://*/*',
+      'https://*/*',
+    ]);
   });
 });

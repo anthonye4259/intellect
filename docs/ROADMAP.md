@@ -1,6 +1,6 @@
 # Roadmap
 
-## Shipped in source — v0.5
+## Shipped in source — v0.6
 
 - [x] Local-first Chrome extension with one-sentence onboarding and no required model.
 - [x] Exact source grounding, quiet results, impact summaries, saved intelligence, and explicit memory proposals.
@@ -15,6 +15,7 @@
 - [x] Native iOS source with SwiftUI, Share Extension, screenshot OCR, App Intents, and tests.
 - [x] Keyless guarded action engine with deterministic plans, allowlisted tools, review checkpoints, and local audit history.
 - [x] Browser and phone actions for opening sources, researching topics, and preparing email/calendar drafts without silently submitting them.
+- [x] One-time Chrome Browser Awareness setup with all-tab registration, activation of existing tabs, SPA navigation detection, pause/resume, exclusions, and permission-revocation handling.
 - [x] GitHub CI for TypeScript, macOS compilation, iOS project compilation, Pages, and tagged releases.
 
 ## Publisher and infrastructure work

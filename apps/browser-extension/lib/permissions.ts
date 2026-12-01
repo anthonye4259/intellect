@@ -1,9 +1,10 @@
 import type { ProviderSettings } from '@intellect/model-providers';
-import type { SiteAccessPolicy } from '@intellect/privacy';
-import type { AppSettings } from './storage';
+import { mayAnalyzeUrl, type SiteAccessPolicy } from '@intellect/privacy';
+import { saveSettings, type AppSettings } from './storage';
 
 const PASSIVE_SCRIPT_ID = 'intellect-passive-access-v1';
 const CONTENT_SCRIPT_FILE = 'content-scripts/content.js';
+export const ALL_WEB_ORIGINS = ['http://*/*', 'https://*/*'];
 
 function normalizedHost(value: string): string | undefined {
   const candidate = value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
@@ -36,7 +37,7 @@ export function passiveAccessPatterns(policy: SiteAccessPolicy): {
   });
   if (policy.mode === 'manual') return { matches: [], excludeMatches };
   if (policy.mode === 'allow-all') {
-    return { matches: ['http://*/*', 'https://*/*'], excludeMatches };
+    return { matches: ALL_WEB_ORIGINS, excludeMatches };
   }
   const matches = policy.allowedHosts.flatMap((host) => {
     return hostPatterns(host);
@@ -57,6 +58,22 @@ export async function requestRequiredOrigins(settings: AppSettings): Promise<boo
   if (origins.length === 0) return true;
   if (await chrome.permissions.contains({ origins })) return true;
   return chrome.permissions.request({ origins });
+}
+
+export function browserAwarenessSettings(settings: AppSettings): AppSettings {
+  return {
+    ...settings,
+    assistantEnabled: true,
+    autoAnalyze: true,
+    siteAccess: { ...settings.siteAccess, mode: 'allow-all' },
+  };
+}
+
+export async function hasBrowserAwarenessAccess(settings: AppSettings): Promise<boolean> {
+  if (!settings.assistantEnabled || !settings.autoAnalyze || settings.siteAccess.mode !== 'allow-all') {
+    return false;
+  }
+  return chrome.permissions.contains({ origins: ALL_WEB_ORIGINS });
 }
 
 export async function revokeAllOptionalOrigins(): Promise<boolean> {
@@ -104,4 +121,23 @@ export async function ensureContentScript(tabId: number): Promise<void> {
     target: { tabId },
     files: [CONTENT_SCRIPT_FILE],
   });
+}
+
+export async function activateExistingWebTabs(settings: AppSettings): Promise<void> {
+  if (!(await hasBrowserAwarenessAccess(settings))) return;
+  const tabs = await chrome.tabs.query({ url: ALL_WEB_ORIGINS });
+  await Promise.allSettled(
+    tabs
+      .filter((tab) => tab.id && tab.url && mayAnalyzeUrl(tab.url, settings.siteAccess, 'automatic'))
+      .map((tab) => ensureContentScript(tab.id!)),
+  );
+}
+
+export async function enableBrowserAwareness(settings: AppSettings): Promise<AppSettings | undefined> {
+  const next = browserAwarenessSettings(settings);
+  if (!(await requestRequiredOrigins(next))) return undefined;
+  await saveSettings(next);
+  await syncPassiveContentRegistration(next);
+  await activateExistingWebTabs(next);
+  return next;
 }

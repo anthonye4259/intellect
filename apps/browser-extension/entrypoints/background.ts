@@ -17,7 +17,7 @@ import {
 } from '@intellect/personal-memory';
 import { mayAnalyzeUrl } from '@intellect/privacy';
 import type { ContentCommand, RuntimeRequest, RuntimeResponse } from '../lib/messages';
-import { ensureContentScript, syncPassiveContentRegistration } from '../lib/permissions';
+import { activateExistingWebTabs, ensureContentScript, syncPassiveContentRegistration } from '../lib/permissions';
 import { IndexedDbVectorMemory } from '../lib/vector-memory';
 import { syncIfConnected } from '../lib/sync';
 import {
@@ -247,7 +247,7 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
 }
 
 export default defineBackground(() => {
-  chrome.runtime.onInstalled.addListener((details) => {
+  chrome.runtime.onInstalled.addListener(() => {
     void chrome.contextMenus.removeAll().then(() => {
       chrome.contextMenus.create({
         id: 'intellect-explain-selection',
@@ -255,12 +255,35 @@ export default defineBackground(() => {
         contexts: ['selection'],
       });
     });
-    void getSettings().then(syncPassiveContentRegistration).catch(() => undefined);
+    void getSettings()
+      .then(async (settings) => {
+        await syncPassiveContentRegistration(settings);
+        await activateExistingWebTabs(settings);
+      })
+      .catch(() => undefined);
   });
 
   chrome.runtime.onStartup.addListener(() => {
-    void getSettings().then(syncPassiveContentRegistration).catch(() => undefined);
+    void getSettings()
+      .then(async (settings) => {
+        await syncPassiveContentRegistration(settings);
+        await activateExistingWebTabs(settings);
+      })
+      .catch(() => undefined);
     void syncIfConnected().catch(() => undefined);
+  });
+
+  chrome.permissions.onAdded.addListener(() => {
+    void getSettings()
+      .then(async (settings) => {
+        await syncPassiveContentRegistration(settings);
+        await activateExistingWebTabs(settings);
+      })
+      .catch(() => undefined);
+  });
+
+  chrome.permissions.onRemoved.addListener(() => {
+    void getSettings().then(syncPassiveContentRegistration).catch(() => undefined);
   });
 
   chrome.contextMenus.onClicked.addListener((info, tab) => {

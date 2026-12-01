@@ -2,7 +2,7 @@
 
 Intellect is an open-source personal intelligence layer for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**.
 
-Version 0.5 includes a working Chrome extension, installable phone web app, guarded agent actions, native macOS menu-bar companion, encrypted sync service, and native iPhone source with a Share Sheet, screenshot OCR, and App Intents.
+Version 0.6 includes a working Chrome extension with one-time automatic browser awareness, an installable phone web app, guarded agent actions, native macOS menu-bar companion, encrypted sync service, and native iPhone source with a Share Sheet, screenshot OCR, and App Intents.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 
@@ -12,6 +12,7 @@ Version 0.5 includes a working Chrome extension, installable phone web app, guar
 
 - Exact quote-level highlights and small anchored markers on X/Twitter, LinkedIn, Reddit, Instagram web, TikTok web, and Threads web.
 - Dynamic-feed reanalysis as new posts enter an infinite scroll, with cooldown and fingerprint checks to avoid churn.
+- One-time **Enable automatic awareness** setup that requests normal Chrome all-site access, activates existing tabs, and analyzes future pages and single-page-app navigations automatically.
 - Article, job, research, company, document, PDF text layer, and generic-page extraction.
 - Separate impact cards for evidence, personal connection, plausible effect, affected areas, urgency, confidence, and suggested next step.
 - Quiet, Assist, and Focus attention modes; Quiet leaves the page clean and keeps a recap only.
@@ -48,15 +49,15 @@ Version 0.5 includes a working Chrome extension, installable phone web app, guar
 
 Until the Chrome Web Store listing is published:
 
-1. Download and unzip `intellectbrowser-extension-0.5.0-chrome.zip` from the latest GitHub release.
+1. Download and unzip `intellectbrowser-extension-0.6.0-chrome.zip` from the latest GitHub release.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
-3. Pin Intellect, enter one sentence about what matters to you, and choose **Save & analyze**.
+3. Pin Intellect, enter one sentence about what matters to you, choose **Save & enable awareness**, and approve Chrome’s one-time website-access prompt.
 
 No Terminal, account, model download, or API key is needed. Store publication will reduce this to one click.
 
 ### macOS companion
 
-1. Open `Intellect-0.5.0-macOS.dmg` from the latest release.
+1. Open `Intellect-0.6.0-macOS.dmg` from the latest release.
 2. Drag **Intellect** to Applications. Control-click → **Open** if macOS asks about the unsigned community build.
 3. Add one sentence about what matters to you.
 4. Copy text anywhere and press `⌘⇧I`.
@@ -79,7 +80,7 @@ The native iPhone Share Sheet is source-ready but still requires Xcode and Apple
 | Assist | At most two subtle, high-value markers |
 | Focus | Up to four markers for active research or decision work |
 
-Automatic analysis is off by default. Manual use gets temporary `activeTab` access only after the user invokes Intellect. Passive analysis requests optional site access at runtime and still respects allow/block lists.
+Automatic analysis begins only after the user chooses **Enable automatic awareness** and approves Chrome’s website-access prompt. Intellect then registers its content script for ordinary HTTP(S) tabs, activates eligible tabs that are already open, and handles future page loads and single-page-app navigation. Manual use remains available with temporary `activeTab` access. Blocked hosts always win, and Chrome internal pages remain inaccessible.
 
 ## Free and paid models
 
