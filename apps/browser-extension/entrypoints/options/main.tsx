@@ -46,9 +46,19 @@ const PROVIDER_LABELS: Record<ProviderId, string> = {
   ollama: 'Ollama · local',
   openai: 'OpenAI',
   anthropic: 'Anthropic',
-  gemini: 'Google Gemini',
-  openrouter: 'OpenRouter',
+  gemini: 'Google Gemini · free tier',
+  openrouter: 'OpenRouter · free models',
 };
+
+const FREE_CHAT_OPTIONS: Array<{
+  id: 'gemini' | 'openrouter' | 'ollama';
+  title: string;
+  description: string;
+}> = [
+  { id: 'gemini', title: 'Gemini Free', description: 'Easiest setup · strong simple explanations' },
+  { id: 'openrouter', title: 'OpenRouter Free', description: 'Rotating free models · daily limits' },
+  { id: 'ollama', title: 'Ollama Private', description: 'Unlimited on your computer · no cloud' },
+];
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -175,6 +185,28 @@ function App() {
         [current.activeProvider]: { ...current.providerSettings[current.activeProvider], ...patch },
       },
     }));
+  };
+
+  const selectFreeChatProvider = (id: 'gemini' | 'openrouter' | 'ollama') => {
+    setSettings((current) => ({
+      ...current,
+      activeProvider: id,
+      providerSettings: {
+        ...current.providerSettings,
+        [id]: {
+          ...current.providerSettings[id],
+          model: DEFAULT_SETTINGS.providerSettings[id].model,
+          baseUrl: DEFAULT_SETTINGS.providerSettings[id].baseUrl,
+          enabled: true,
+        },
+      },
+    }));
+    setNotice({
+      tone: 'neutral',
+      text: id === 'ollama'
+        ? 'Ollama selected. Install the model shown below, then save and test.'
+        : `${id === 'gemini' ? 'Gemini Free' : 'OpenRouter Free'} selected. Create your own free key, paste it below, then save.`,
+    });
   };
 
   const saveIntelligence = async () => {
@@ -440,10 +472,21 @@ function App() {
               <div className="card-heading"><div><h2>Instant local analysis</h2><p>This is always available and is the default first-run experience.</p></div><span className="status-pill ready">Ready</span></div>
               <p>Intellect extracts the page, compares it with your profile, finds the strongest connections, and grounds every highlight in exact page text—all inside Chrome.</p>
             </Card>
+            <Card>
+              <div className="card-heading"><div><h2>Turn on free conversation</h2><p>Choose who supplies the model. Every user connects their own free access, so Intellect never carries a shared inference bill.</p></div><span className={`status-pill ${activeProvider.enabled && (settings.activeProvider === 'ollama' || keyConfigured) ? 'ready' : ''}`}>{activeProvider.enabled && (settings.activeProvider === 'ollama' || keyConfigured) ? 'Connected' : 'Choose one'}</span></div>
+              <div className="provider-grid">
+                {FREE_CHAT_OPTIONS.map((option) => (
+                  <button key={option.id} className={`provider-card ${settings.activeProvider === option.id ? 'selected' : ''}`} onClick={() => selectFreeChatProvider(option.id)}>
+                    <span className="provider-icon">{option.id === 'ollama' ? '⌂' : '◇'}</span><strong>{option.title}</strong><small>{option.description}</small>
+                  </button>
+                ))}
+              </div>
+              <p className="field-hint">Gemini’s free tier may use submitted content to improve Google products. Choose Ollama when content must remain entirely on the computer.</p>
+            </Card>
             <div className="provider-grid">
               {(Object.keys(PROVIDER_LABELS) as ProviderId[]).map((id) => (
                 <button key={id} className={`provider-card ${settings.activeProvider === id ? 'selected' : ''}`} onClick={() => setSettings((current) => ({ ...current, activeProvider: id }))}>
-                  <span className="provider-icon">{id === 'ollama' ? '⌂' : '◇'}</span><strong>{PROVIDER_LABELS[id]}</strong><small>{id === 'ollama' ? 'Optional · free · on-device' : id === 'openrouter' ? 'Optional · free and paid routes' : 'Optional · bring your own key'}</small>
+                  <span className="provider-icon">{id === 'ollama' ? '⌂' : '◇'}</span><strong>{PROVIDER_LABELS[id]}</strong><small>{id === 'ollama' ? 'Free · private · on-device' : id === 'gemini' ? 'Free tier · user-owned key' : id === 'openrouter' ? 'Free routes · user-owned key' : 'Optional · bring your own key'}</small>
                 </button>
               ))}
             </div>
@@ -454,11 +497,13 @@ function App() {
                 <Field label="Base URL"><input value={activeProvider.baseUrl} onChange={(event) => updateProvider({ baseUrl: event.target.value })} /></Field>
               </div>
               {settings.activeProvider === 'ollama' ? <div className="command-box"><code>ollama pull {activeProvider.model}</code><span>then keep Ollama running</span></div> : <>
+                {settings.activeProvider === 'gemini' && <p className="field-hint"><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Create a free Gemini API key ↗</a></p>}
+                {settings.activeProvider === 'openrouter' && <p className="field-hint"><a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">Create a free OpenRouter API key ↗</a></p>}
                 <Field label={keyConfigured ? 'Replace API key' : 'API key'} hint="The key is never included in exports or logs."><input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={keyConfigured ? 'A key is already configured' : 'Paste a provider key'} /></Field>
                 <Toggle checked={rememberKey} onChange={setRememberKey} label="Remember this key" description="Opt in to browser-local persistence. Leave off to forget it when Chrome closes." />
               </>}
-              <Toggle checked={activeProvider.enabled} onChange={(enabled) => updateProvider({ enabled })} label="Use this provider for deeper analysis" description="When off, Intellect uses deterministic local relevance only." />
-              <div className="card-footer"><span>No content is sent before local relevance passes the threshold.</span><Button variant="secondary" onClick={testProvider}>Test connection</Button></div>
+              <Toggle checked={activeProvider.enabled} onChange={(enabled) => updateProvider({ enabled })} label="Use this provider for chat and deeper analysis" description="When off, Intellect uses deterministic local relevance only." />
+              <div className="card-footer"><span>Automatic analysis sends content only after local relevance passes. Chat sends page context when you ask.</span><Button variant="secondary" onClick={testProvider}>Test connection</Button></div>
             </Card>
             <Card>
               <h2>Attention and cost controls</h2>

@@ -4,7 +4,12 @@ import {
   isSocialFeedUrl,
   type ExtractedPageContext,
 } from '@intellect/context-extraction';
-import type { AnalysisResult, PersonalizedInsight } from '@intellect/intelligence-engine';
+import type {
+  AnalysisResult,
+  PageChatCitation,
+  PageConversationTurn,
+  PersonalizedInsight,
+} from '@intellect/intelligence-engine';
 import type { AgentActionProposal } from '@intellect/action-engine';
 import type { SavedInsight } from '@intellect/personal-memory';
 import { mayAnalyzeUrl } from '@intellect/privacy';
@@ -87,6 +92,25 @@ const CSS = `
   .ia-divider { height: 1px; background: rgba(82,68,50,.1); margin: 17px 0; }
   .ia-status { padding: 10px 12px; border-radius: 11px; color: #695f55; background: #f2eee8; font-size: 11px; margin: 12px 0; }
   .ia-status.warning { background: #fff4df; color: #7b562d; }
+  .ia-chat-shell { flex: 0 0 auto; border-top: 1px solid rgba(82,68,50,.12); padding: 10px 12px 11px; background: rgba(250,248,244,.98); }
+  .ia-chat-prompts { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 7px; scrollbar-width: none; }
+  .ia-chat-prompts::-webkit-scrollbar { display: none; }
+  .ia-chat-prompt { flex: 0 0 auto; border: 1px solid rgba(90,72,52,.13); border-radius: 999px; padding: 5px 8px; cursor: pointer; color: #675b50; background: #f3eee7; font-size: 9px; }
+  .ia-chat-form { display: flex; align-items: flex-end; gap: 7px; border: 1px solid rgba(90,72,52,.17); border-radius: 13px; padding: 7px; background: #fffefa; }
+  .ia-chat-form textarea { flex: 1; min-height: 32px; max-height: 92px; resize: none; border: 0; outline: 0; padding: 6px 5px; color: #2a251f; background: transparent; font: 12px/1.4 ui-sans-serif, system-ui; }
+  .ia-chat-send { flex: 0 0 auto; width: 32px; height: 32px; border: 0; border-radius: 10px; cursor: pointer; background: #28231e; color: #fffaf2; font-size: 15px; }
+  .ia-chat-send:disabled { cursor: wait; opacity: .55; }
+  .ia-chat-note { display: block; padding: 5px 3px 0; color: #8a7e72; font-size: 8px; }
+  .ia-chat-thread { border-top: 1px solid rgba(82,68,50,.1); margin-top: 18px; padding-top: 15px; }
+  .ia-chat-thread h2 { margin: 0 0 12px; color: #2d2721; font: 600 17px/1.2 ui-serif, Georgia, serif; }
+  .ia-chat-message { margin: 9px 0; }
+  .ia-chat-message[data-role="user"] { display: flex; justify-content: flex-end; }
+  .ia-chat-bubble { max-width: 92%; border-radius: 14px; padding: 10px 11px; white-space: pre-wrap; overflow-wrap: anywhere; color: #4f473f; background: #f0ebe3; font-size: 12px; }
+  .ia-chat-message[data-role="assistant"] .ia-chat-bubble { max-width: 100%; color: #312b25; background: #fffefa; border: 1px solid rgba(90,72,52,.13); }
+  .ia-chat-source { display: block; margin-top: 7px; border-left: 2px solid #d6b78f; padding: 5px 0 5px 8px; color: #776b60; font: italic 10px/1.45 ui-serif, Georgia, serif; }
+  .ia-chat-meta { margin-top: 7px; color: #8a7e72; font-size: 8px; }
+  .ia-chat-followups { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 2px; }
+  .ia-chat-followups button { border: 1px solid rgba(90,72,52,.13); border-radius: 999px; padding: 5px 8px; cursor: pointer; color: #6d5d4d; background: transparent; font-size: 9px; text-align: left; }
   .ia-empty { min-height: 70%; display: grid; place-items: center; text-align: center; padding: 32px 12px; }
   .ia-empty-inner { max-width: 280px; }
   .ia-empty-icon { width: 50px; height: 50px; border-radius: 16px; margin: 0 auto 14px; display: grid; place-items: center; background: #eee8df; font-size: 22px; }
@@ -108,6 +132,12 @@ const CSS = `
     .ia-impact { color: #ddd3c8 !important; background: #302a24; } .ia-meta span { background: #39332e; color: #c9beb3; }
     .ia-button { background: #eee7dd; color: #201d19; } .ia-button.secondary { background: #37322d; color: #d6cdc3; }
     .ia-empty-icon { background: #302c27; } .ia-divider { background: rgba(255,255,255,.08); }
+    .ia-chat-shell { background: rgba(28,26,23,.985); border-color: rgba(255,255,255,.08); }
+    .ia-chat-prompt, .ia-chat-bubble { background: #312d29; border-color: rgba(255,255,255,.08); color: #c9beb3; }
+    .ia-chat-form, .ia-chat-message[data-role="assistant"] .ia-chat-bubble { background: #24211e; border-color: rgba(255,255,255,.09); color: #e5ddd4; }
+    .ia-chat-form textarea { color: #eee8e0; } .ia-chat-send { background: #eee7dd; color: #201d19; }
+    .ia-chat-thread h2 { color: #f3eee7; } .ia-chat-source, .ia-chat-meta, .ia-chat-note { color: #a9a097; }
+    .ia-chat-followups button { border-color: rgba(255,255,255,.1); color: #c9beb3; }
   }
   @media (prefers-reduced-motion: reduce) { .ia-panel, .ia-launcher { transition: none; } .ia-spinner { animation-duration: 1.5s; } }
 `;
@@ -125,6 +155,14 @@ function escapeHtml(value: string): string {
 interface TextPoint {
   node: Text;
   offset: number;
+}
+
+interface ChatMessage extends PageConversationTurn {
+  citations?: PageChatCitation[];
+  provider?: string;
+  warning?: string;
+  errorCode?: string;
+  suggestedQuestions?: string[];
 }
 
 function normalizedTextMap(root: Element): { text: string; points: TextPoint[] } {
@@ -222,6 +260,18 @@ export default defineContentScript({
           <button class="ia-icon-btn ia-close" aria-label="Close panel">×</button>
         </header>
         <main class="ia-body" aria-live="polite"><div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">◇</div><h2>Quiet intelligence</h2><p>See the few things on this page that connect to your goals and interests.</p><button class="ia-button ia-analyze">Analyze this page</button></div></div></main>
+        <footer class="ia-chat-shell">
+          <div class="ia-chat-prompts" aria-label="Suggested questions">
+            <button class="ia-chat-prompt" type="button" data-chat-prompt="Explain this simply.">Explain simply</button>
+            <button class="ia-chat-prompt" type="button" data-chat-prompt="Why does this matter to me?">Why it matters</button>
+            <button class="ia-chat-prompt" type="button" data-chat-prompt="How could this affect me, and what should I do next?">Effect on me</button>
+          </div>
+          <form class="ia-chat-form">
+            <textarea rows="1" maxlength="2000" aria-label="Ask Intellect about this page" placeholder="Ask about this page…"></textarea>
+            <button class="ia-chat-send" type="submit" aria-label="Send question">↑</button>
+          </form>
+          <small class="ia-chat-note">Uses only the model you connect. Intellect never supplies a shared paid key.</small>
+        </footer>
       </aside>
     `;
     document.documentElement.append(host);
@@ -241,6 +291,9 @@ export default defineContentScript({
     const launcher = shadow.querySelector<HTMLButtonElement>('.ia-launcher')!;
     const panel = shadow.querySelector<HTMLElement>('.ia-panel')!;
     const body = shadow.querySelector<HTMLElement>('.ia-body')!;
+    const chatForm = shadow.querySelector<HTMLFormElement>('.ia-chat-form')!;
+    const chatInput = chatForm.querySelector<HTMLTextAreaElement>('textarea')!;
+    const chatSend = chatForm.querySelector<HTMLButtonElement>('.ia-chat-send')!;
     const markerLayer = shadow.querySelector<HTMLElement>('.ia-marker-layer')!;
     let analysis: AnalysisResult | undefined;
     let isOpen = false;
@@ -250,6 +303,8 @@ export default defineContentScript({
     let feedTimer: number | undefined;
     let feedCooldownUntil = 0;
     let markerTargets: Array<{ button: HTMLButtonElement; target: HTMLElement }> = [];
+    let chatMessages: ChatMessage[] = [];
+    let chatPending = false;
 
     const setOpen = (open: boolean) => {
       isOpen = open;
@@ -259,6 +314,46 @@ export default defineContentScript({
       launcher.style.display = open ? 'none' : 'grid';
       if (open) shadow.querySelector<HTMLButtonElement>('.ia-close')?.focus();
       else launcher.focus();
+    };
+
+    const renderChatThread = () => {
+      body.querySelector('.ia-chat-thread')?.remove();
+      if (chatMessages.length === 0 && !chatPending) return;
+      const thread = document.createElement('section');
+      thread.className = 'ia-chat-thread';
+      thread.setAttribute('aria-label', 'Conversation about this page');
+      thread.innerHTML = `<h2>Conversation</h2>${chatMessages.map((message) => {
+        const citations = message.citations?.map((citation) =>
+          `<span class="ia-chat-source">“${escapeHtml(citation.quote)}”</span>`,
+        ).join('') ?? '';
+        const followups = message.suggestedQuestions?.length
+          ? `<div class="ia-chat-followups">${message.suggestedQuestions.map((question) =>
+            `<button type="button" data-chat-followup="${escapeHtml(question)}">${escapeHtml(question)}</button>`,
+          ).join('')}</div>`
+          : '';
+        const setup = message.errorCode === 'MODEL_REQUIRED'
+          ? '<div class="ia-row"><button class="ia-button ia-chat-setup" type="button">Connect a free model</button></div>'
+          : '';
+        const meta = message.role === 'assistant' && message.provider
+          ? `<div class="ia-chat-meta">${escapeHtml(message.provider)}${message.warning ? ` · ${escapeHtml(message.warning)}` : ''}</div>`
+          : message.warning
+            ? `<div class="ia-chat-meta">${escapeHtml(message.warning)}</div>`
+            : '';
+        return `<div class="ia-chat-message" data-role="${message.role}"><div class="ia-chat-bubble">${escapeHtml(message.content)}${citations}${meta}${followups}${setup}</div></div>`;
+      }).join('')}${chatPending ? '<div class="ia-chat-message" data-role="assistant"><div class="ia-chat-bubble"><div class="ia-spinner"></div>Reading the page and your context…</div></div>' : ''}`;
+      body.append(thread);
+      thread.querySelector<HTMLButtonElement>('.ia-chat-setup')?.addEventListener('click', () => {
+        void chrome.runtime.openOptionsPage();
+      });
+      thread.querySelectorAll<HTMLButtonElement>('[data-chat-followup]').forEach((button) => {
+        button.addEventListener('click', () => {
+          chatInput.value = button.dataset.chatFollowup ?? '';
+          chatForm.requestSubmit();
+        });
+      });
+      requestAnimationFrame(() => {
+        body.scrollTop = body.scrollHeight;
+      });
     };
 
     const positionMarkers = () => {
@@ -446,6 +541,7 @@ export default defineContentScript({
       if (result.status === 'quiet') {
         body.innerHTML = `<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">✓</div><div class="ia-kicker">Attention protected</div><h2>Nothing needs you here</h2><p>${escapeHtml(result.summary)}</p><div class="ia-status">Relevance ${result.relevanceScore}/100 · No model call needed</div><button class="ia-button secondary ia-refresh">Check again</button></div></div>`;
         bindResultActions(result);
+        renderChatThread();
         applyHighlights(result);
         shadow.querySelector('.ia-dot')?.remove();
         return;
@@ -475,6 +571,7 @@ export default defineContentScript({
         <div class="ia-row"><button class="ia-button secondary ia-refresh">Reanalyze</button><button class="ia-button ghost ia-profile">Edit profile</button></div>
         <div class="ia-status">${cached ? 'Cached · ' : ''}${result.provider.used ? `${escapeHtml(result.provider.id)} / ${escapeHtml(result.provider.model ?? 'model')}` : 'Private local relevance'}${result.privacy.redactionCount ? ` · ${result.privacy.redactionCount} sensitive item(s) redacted` : ''}</div>`;
       bindResultActions(result);
+      renderChatThread();
       applyHighlights(result);
       shadow.querySelector('.ia-dot')?.remove();
       if (!isOpen) launcher.insertAdjacentHTML('beforeend', '<span class="ia-dot" aria-hidden="true"></span>');
@@ -483,6 +580,7 @@ export default defineContentScript({
     const renderError = (message: string, code?: string) => {
       body.innerHTML = `<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">!</div><h2>Couldn’t analyze this page</h2><p>${escapeHtml(message)}</p><div class="ia-row" style="justify-content:center"><button class="ia-button secondary ia-refresh">Try again</button>${code === 'PROFILE_REQUIRED' ? '<button class="ia-button ia-profile">Set up profile</button>' : ''}</div></div></div>`;
       bindResultActions(analysis ?? ({ insights: [] } as unknown as AnalysisResult));
+      renderChatThread();
     };
 
     const runAnalysis = async (
@@ -494,6 +592,7 @@ export default defineContentScript({
       if (intent === 'manual') setOpen(true);
       if (!suppressLoading) {
         body.innerHTML = '<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-spinner"></div><h2>Finding what matters</h2><p>Reading the page locally before deciding whether a model is useful.</p></div></div>';
+        renderChatThread();
       }
       analysisInFlight = true;
       try {
@@ -550,6 +649,7 @@ export default defineContentScript({
       }
       const result = response.explanation;
       body.innerHTML = `<div class="ia-kicker">Contextual explanation</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><article class="ia-card"><h3>What it means</h3><p>${escapeHtml(result.explanation)}</p></article><article class="ia-card"><h3>Why it connects</h3><p>${escapeHtml(result.connection)}</p></article>${result.warning ? `<div class="ia-status warning">${escapeHtml(result.warning)}</div>` : ''}<div class="ia-status">${escapeHtml(result.provider)}</div>`;
+      renderChatThread();
     };
 
     launcher.addEventListener('click', () => {
@@ -559,6 +659,72 @@ export default defineContentScript({
     shadow.querySelector<HTMLButtonElement>('.ia-close')!.addEventListener('click', () => setOpen(false));
     shadow.querySelector<HTMLButtonElement>('.ia-settings')!.addEventListener('click', () => void chrome.runtime.openOptionsPage());
     body.querySelector<HTMLButtonElement>('.ia-analyze')!.addEventListener('click', () => void runAnalysis('manual'));
+    shadow.querySelectorAll<HTMLButtonElement>('[data-chat-prompt]').forEach((button) => {
+      button.addEventListener('click', () => {
+        chatInput.value = button.dataset.chatPrompt ?? '';
+        chatForm.requestSubmit();
+      });
+    });
+    chatInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        chatForm.requestSubmit();
+      }
+    });
+    chatForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const question = chatInput.value.trim();
+      if (!question || chatPending) return;
+      const history: PageConversationTurn[] = chatMessages
+        .filter((message) => !message.errorCode)
+        .map(({ role, content }) => ({ role, content }))
+        .slice(-8);
+      chatMessages.push({ role: 'user', content: question });
+      chatInput.value = '';
+      chatPending = true;
+      chatInput.disabled = true;
+      chatSend.disabled = true;
+      setOpen(true);
+      renderChatThread();
+      try {
+        const context = extractPageContext(document, location.href, {
+          maxCharacters: settings.maxSourceCharacters * 2,
+        });
+        const response = await sendRuntimeMessage({
+          type: 'CHAT_WITH_PAGE',
+          question,
+          context,
+          history,
+        });
+        if (response.ok && 'chat' in response) {
+          chatMessages.push({
+            role: 'assistant',
+            content: response.chat.answer,
+            citations: response.chat.citations,
+            suggestedQuestions: response.chat.suggestedQuestions,
+            provider: `${response.chat.provider.id}/${response.chat.provider.model}`,
+            ...(response.chat.warning ? { warning: response.chat.warning } : {}),
+          });
+        } else {
+          chatMessages.push({
+            role: 'assistant',
+            content: response.ok ? 'The model returned an unexpected response.' : response.error,
+            ...(!response.ok && response.code ? { errorCode: response.code } : {}),
+          });
+        }
+      } catch (error) {
+        chatMessages.push({
+          role: 'assistant',
+          content: error instanceof Error ? error.message : 'The conversation could not continue.',
+        });
+      } finally {
+        chatPending = false;
+        chatInput.disabled = false;
+        chatSend.disabled = false;
+        renderChatThread();
+        chatInput.focus();
+      }
+    });
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && isOpen) setOpen(false);
     });
@@ -610,6 +776,9 @@ export default defineContentScript({
       window.setInterval(() => {
         if (location.href === observedUrl) return;
         observedUrl = location.href;
+        chatMessages = [];
+        chatInput.value = '';
+        renderChatThread();
         if (!mayAnalyzeUrl(observedUrl, settings.siteAccess, 'automatic')) return;
         window.setTimeout(() => void runAnalysis('automatic', true, true), 700);
       }, 1_500);

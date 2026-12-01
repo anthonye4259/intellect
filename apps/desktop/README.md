@@ -4,7 +4,7 @@ Intellect now includes a native, Granola-style macOS menu-bar companion. It is d
 
 ## Use it
 
-1. Unzip `Intellect-0.6.0-macOS.zip` and drag `Intellect.app` to Applications.
+1. Unzip `Intellect-0.7.0-macOS.zip` and drag `Intellect.app` to Applications.
 2. Open the app. If macOS blocks the unsigned open-source build, Control-click it, choose **Open**, then confirm.
 3. Add one sentence about what matters to you.
 4. Copy text in any application and press `⌘⇧I`.

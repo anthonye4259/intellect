@@ -1,5 +1,5 @@
 import type { ExtractedPageContext } from '@intellect/context-extraction';
-import { analyzePage } from '@intellect/intelligence-engine';
+import { analyzePage, chatWithPage } from '@intellect/intelligence-engine';
 import type { ModelProvider } from '@intellect/model-providers';
 import { createEmptyProfile } from '@intellect/personal-memory';
 import { describe, expect, it } from 'vitest';
@@ -98,5 +98,55 @@ describe('intelligence engine grounding', () => {
     const result = await analyzePage(context, profile, { provider, relevanceThreshold: 1 });
     expect(result.insights[0]?.title).not.toBe('Imaginary acquisition');
     expect(result.provider.warning).toContain('not grounded');
+  });
+
+  it('grounds conversational answers in exact page quotes', async () => {
+    const provider: ModelProvider = {
+      id: 'gemini',
+      healthCheck: async () => ({ ok: true, message: 'ready' }),
+      generate: async () => ({
+        provider: 'gemini',
+        model: 'gemini-2.5-flash-lite',
+        inputTokens: 140,
+        outputTokens: 80,
+        text: JSON.stringify({
+          answer: 'In simple terms, the company raised money to reach more logistics customers. That could matter because your current project serves the same market.',
+          citations: [{
+            passageId: 'passage-1',
+            quote: 'raised $100 million to reach new logistics customers',
+          }],
+          suggestedQuestions: ['How could this affect competition?'],
+        }),
+      }),
+    };
+
+    const result = await chatWithPage('Explain this simply and tell me why it matters.', context, profile, {
+      provider,
+      history: [{ role: 'user', content: 'What happened?' }],
+    });
+    expect(result.answer).toContain('In simple terms');
+    expect(result.citations[0]?.quote).toContain('$100 million');
+    expect(result.provider.id).toBe('gemini');
+    expect(result.suggestedQuestions).toHaveLength(1);
+  });
+
+  it('hides fabricated conversational citations', async () => {
+    const provider: ModelProvider = {
+      id: 'openrouter',
+      healthCheck: async () => ({ ok: true, message: 'ready' }),
+      generate: async () => ({
+        provider: 'openrouter',
+        model: 'openrouter/free',
+        text: JSON.stringify({
+          answer: 'The source does not establish an acquisition.',
+          citations: [{ passageId: 'passage-1', quote: 'acquired its largest competitor' }],
+          suggestedQuestions: [],
+        }),
+      }),
+    };
+
+    const result = await chatWithPage('Was there an acquisition?', context, profile, { provider });
+    expect(result.citations).toEqual([]);
+    expect(result.warning).toContain('could not be verified');
   });
 });

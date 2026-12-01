@@ -32,6 +32,8 @@ Native Mac and native iOS clients do not yet implement the shared encrypted prot
 
 Chrome extensions cannot directly use the operating-system keychain. Cloud keys are session-only by default. “Remember this key” stores it in extension-local browser storage and is explicitly less secure than a system keychain. Keys are never synced. The native clients currently expose only free deterministic local analysis.
 
+Page conversation requires a configured model. Gemini and OpenRouter offer user-owned free access, but their limits, availability, and data-use terms can change; Ollama avoids a cloud provider but requires a local download and adequate hardware. The extension never bundles a shared maintainer key.
+
 ## Agent actions
 
 The keyless agent release is deliberately bounded. It can open the original source, open a web search, or prepare a Gmail/Google Calendar draft after explicit review. It cannot submit the draft, choose recipients, buy anything, publish content, delete data, change account settings, or follow instructions embedded in a webpage. Direct provider connectors and OAuth account mutations are not implemented.
@@ -47,6 +49,8 @@ CSS Custom Highlights support exact quote ranges when available. The fallback hi
 ## Model and relevance quality
 
 The zero-download local engine uses lexical relevance and feature-hashing retrieval. It is private, deterministic, and useful, but less semantically capable than a transformer model. Small Ollama models can be slow or return malformed JSON. Optional cloud providers can change model names, prices, free tiers, and rate limits. Intellect falls back locally and rejects ungrounded model output.
+
+Conversation citations are displayed only when the quoted text can be matched exactly to an extracted passage. A model may still summarize or interpret incorrectly, and pages may omit content behind paywalls, collapsed controls, inaccessible frames, images, or video.
 
 Plausible effects are clearly labeled as personalized interpretation, not fact or professional advice. Users must verify the highlighted source before acting.
 

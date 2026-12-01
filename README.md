@@ -2,7 +2,7 @@
 
 Intellect is an open-source personal intelligence layer for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**.
 
-Version 0.6 includes a working Chrome extension with one-time automatic browser awareness, an installable phone web app, guarded agent actions, native macOS menu-bar companion, encrypted sync service, and native iPhone source with a Share Sheet, screenshot OCR, and App Intents.
+Version 0.7 includes a working Chrome extension with one-time automatic browser awareness, source-grounded page conversation, simple personalized explanations, free-model onboarding, an installable phone web app, guarded agent actions, native macOS menu-bar companion, encrypted sync, and native iPhone source.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 
@@ -15,6 +15,8 @@ Version 0.6 includes a working Chrome extension with one-time automatic browser 
 - One-time **Enable automatic awareness** setup that requests normal Chrome all-site access, activates existing tabs, and analyzes future pages and single-page-app navigations automatically.
 - Article, job, research, company, document, PDF text layer, and generic-page extraction.
 - Separate impact cards for evidence, personal connection, plausible effect, affected areas, urgency, confidence, and suggested next step.
+- A page-aware conversation in the overlay: ask anything about the current tab, get a plain-language answer, see why it matters to you, and inspect verified exact-quote citations.
+- One-click setup choices for Gemini's free tier, OpenRouter free routes, or fully local Ollama. Every user supplies their own access, so the open-source project does not carry a shared model bill.
 - Quiet, Assist, and Focus attention modes; Quiet leaves the page clean and keeps a recap only.
 - Deterministic local relevance before any optional model call, including a valid “nothing needs you here” result.
 - Natural-language onboarding, editable confirmed profile, saved insights, feedback, memory proposals, export, and complete deletion.
@@ -49,7 +51,7 @@ Version 0.6 includes a working Chrome extension with one-time automatic browser 
 
 Until the Chrome Web Store listing is published:
 
-1. Download and unzip `intellectbrowser-extension-0.6.0-chrome.zip` from the latest GitHub release.
+1. Download and unzip `intellectbrowser-extension-0.7.0-chrome.zip` from the latest GitHub release.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
 3. Pin Intellect, enter one sentence about what matters to you, choose **Save & enable awareness**, and approve Chrome’s one-time website-access prompt.
 
@@ -57,7 +59,7 @@ No Terminal, account, model download, or API key is needed. Store publication wi
 
 ### macOS companion
 
-1. Open `Intellect-0.6.0-macOS.dmg` from the latest release.
+1. Open `Intellect-0.7.0-macOS.dmg` from the latest release.
 2. Drag **Intellect** to Applications. Control-click → **Open** if macOS asks about the unsigned community build.
 3. Add one sentence about what matters to you.
 4. Copy text anywhere and press `⌘⇧I`.
@@ -84,11 +86,12 @@ Automatic analysis begins only after the user chooses **Enable automatic awarene
 
 ## Free and paid models
 
-No model is required. The deterministic local engine is always free and runs immediately. For more fluent writing:
+No model is required for highlights, relevance, summaries, and guarded action plans. The deterministic local engine is always free and runs immediately. Page conversation needs a language model, but the maintainer does not need to fund it:
 
 - Ollama is free and local, but requires a separate model download and enough disk/RAM.
-- OpenRouter may expose free routes, subject to provider availability and rate limits.
-- OpenAI, Anthropic, and Gemini use the user’s own API key and provider billing.
+- Gemini has a user-owned free tier, subject to Google's current limits and data-use terms.
+- OpenRouter exposes user-owned free routes, subject to provider availability and rate limits.
+- OpenAI and Anthropic remain optional bring-your-own-key choices.
 
 Cloud keys default to browser-session storage and are excluded from sync, exports, logs, prompts, and ordinary settings. Remembering a key is an explicit opt-in.
 

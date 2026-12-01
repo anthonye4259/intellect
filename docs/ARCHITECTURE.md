@@ -40,6 +40,8 @@ flowchart LR
 8. Every source quote is matched against its declared passage. Ungrounded candidates are discarded.
 9. The content script highlights the source elements and renders interpretation separately from quotations.
 
+User questions take a parallel grounded path. The client selects question-relevant passages, attaches only confirmed profile and memory context, includes the last eight conversation turns, and asks the active provider for a structured answer. Exact-quote citations are independently matched before display; fabricated or mismatched citations are hidden.
+
 Social adapters extract stable, near-viewport post containers from X/Twitter, LinkedIn, Reddit, Instagram, TikTok, and Threads. A mutation observer fingerprints visible feed content and reruns bounded analysis only after content actually changes. Quote ranges use the CSS Custom Highlight API when available; an anchored marker remains the interaction target.
 
 Browser Awareness is an explicit runtime-permission mode, not an install-time blanket grant. After approval, a persistent registered content script covers ordinary HTTP(S) pages, while a one-time activation pass injects it into eligible tabs that were already open. Each tab performs local extraction and relevance filtering; feed mutation cooldowns and SPA URL detection prevent constant full-page analysis.
@@ -75,6 +77,8 @@ The provider contract exposes `generate` and `healthCheck`. Adapters exist for:
 - OpenRouter Chat Completions.
 
 Provider configuration is data, not branching inside the intelligence engine. This keeps future local runtimes or hosted gateways additive.
+
+The default distribution has no shared inference credential. A user can connect Gemini's free tier, an OpenRouter free route, local Ollama, or another supported bring-your-own-key provider. Keys remain outside exports and encrypted sync.
 
 ## Storage
 

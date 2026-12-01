@@ -1,12 +1,18 @@
 import type { ActionLogEntry, AgentActionProposal, AgentPlanningContext } from '@intellect/action-engine';
 import type { ExtractedPageContext } from '@intellect/context-extraction';
-import type { AnalysisResult, SelectionExplanation } from '@intellect/intelligence-engine';
+import type {
+  AnalysisResult,
+  PageChatAnswer,
+  PageConversationTurn,
+  SelectionExplanation,
+} from '@intellect/intelligence-engine';
 import type { ProviderId } from '@intellect/model-providers';
 import type { SavedInsight } from '@intellect/personal-memory';
 
 export type RuntimeRequest =
   | { type: 'ANALYZE_PAGE'; context: ExtractedPageContext; intent: 'automatic' | 'manual'; force?: boolean }
   | { type: 'EXPLAIN_SELECTION'; selection: string; title: string; url: string }
+  | { type: 'CHAT_WITH_PAGE'; question: string; context: ExtractedPageContext; history: PageConversationTurn[] }
   | { type: 'SAVE_INSIGHT'; insight: SavedInsight }
   | { type: 'FEEDBACK'; insightId: string; feedback: 'useful' | 'not-useful' }
   | { type: 'PLAN_ACTIONS'; context: AgentPlanningContext }
@@ -18,6 +24,7 @@ export type RuntimeRequest =
 export type RuntimeResponse =
   | { ok: true; analysis: AnalysisResult; cached?: boolean }
   | { ok: true; explanation: SelectionExplanation }
+  | { ok: true; chat: PageChatAnswer }
   | { ok: true; actions: AgentActionProposal[] }
   | { ok: true; actionLog: ActionLogEntry[] }
   | { ok: true; execution: ActionLogEntry }

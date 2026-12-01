@@ -6,6 +6,7 @@ import {
 } from '@intellect/action-engine';
 import {
   analyzePage,
+  chatWithPage,
   createAnalysisCacheKey,
   explainSelection,
   type AnalysisResult,
@@ -154,6 +155,64 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
 
   const providerSettings = await getProviderSettings(settings.activeProvider);
   const provider = providerSettings.enabled ? createModelProvider(providerSettings) : undefined;
+
+  if (request.type === 'CHAT_WITH_PAGE') {
+    if (!settings.assistantEnabled) {
+      return { ok: false, error: 'The assistant is paused.', code: 'ASSISTANT_PAUSED' };
+    }
+    if (!mayAnalyzeUrl(request.context.url, settings.siteAccess, 'manual')) {
+      return { ok: false, error: 'This site is blocked in privacy settings.', code: 'SITE_NOT_ALLOWED' };
+    }
+    if (!provider || (providerSettings.id !== 'ollama' && !providerSettings.apiKey)) {
+      return {
+        ok: false,
+        error: 'Connect Gemini Free, OpenRouter Free, or Ollama in Intelligence settings to start a conversation.',
+        code: 'MODEL_REQUIRED',
+      };
+    }
+    if (providerSettings.id !== 'ollama') {
+      const usage = await getDailyUsage();
+      if (usage.calls >= settings.maxModelCallsPerDay) {
+        return {
+          ok: false,
+          error: `Daily model-call limit reached (${settings.maxModelCallsPerDay}). Increase it in settings or switch to Ollama.`,
+          code: 'DAILY_LIMIT',
+        };
+      }
+    }
+    try {
+      await semanticMemory.sync(snapshot);
+      const related = await semanticMemory.search(
+        `${request.question}\n${request.context.title}\n${request.context.description}`.slice(0, 12_000),
+        5,
+      );
+      const personalMemory = [
+        ...snapshot.records
+          .filter((record) => record.status === 'confirmed')
+          .map((record) => record.content),
+        ...related
+          .filter((match) => match.document.kind !== 'profile')
+          .map((match) => match.document.text),
+      ].filter((value, index, values) => values.indexOf(value) === index).slice(0, 8);
+      const chat = await chatWithPage(request.question, request.context, profile, {
+        provider,
+        history: request.history,
+        personalMemory,
+        maxSourceCharacters: settings.maxSourceCharacters,
+        redactSensitive: settings.siteAccess.redactSensitiveData,
+      });
+      if (providerSettings.id !== 'ollama') {
+        await recordUsage(chat.provider.inputTokens ?? 0, chat.provider.outputTokens ?? 0);
+      }
+      return { ok: true, chat };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'The model could not answer right now.',
+        code: 'PROVIDER_UNAVAILABLE',
+      };
+    }
+  }
 
   if (request.type === 'EXPLAIN_SELECTION') {
     if (!settings.assistantEnabled) {
