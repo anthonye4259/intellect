@@ -241,10 +241,21 @@ private final class IntelligenceViewController: NSViewController, NSTextFieldDel
     private let profileKey = "intellect.profile.v1"
     private let profileField = NSTextField()
     private let source = PaddedTextView(placeholder: "Text to analyze", editable: true, minimumHeight: 130)
-    private let result = PaddedTextView(placeholder: "Personalized result", editable: false, minimumHeight: 190)
+    private let result = PaddedTextView(placeholder: "Personalized result", editable: false, minimumHeight: 180)
+    private let questionField = NSTextField()
+    private let modelStatus = label("", size: 9, weight: .semibold, color: Palette.muted)
     private let status = label("READY · EVERYTHING STAYS ON THIS MAC", size: 9, weight: .bold, color: Palette.green)
-    private let titleLabel = label("Find the signal.", size: 30, weight: .medium)
-    private let subtitle = label("Copy text from any app, then press ⌘⇧I.", size: 13, color: Palette.muted)
+    private let titleLabel = label("Your intelligence desk.", size: 30, weight: .medium)
+    private let subtitle = label("Bring in text from any app, understand it, then ask what it means for you.", size: 13, color: Palette.muted)
+    private var chatHistory: [DesktopChatTurn] = []
+    private var conversationSource = ""
+    private var isRequesting = false
+    private var providerPopup: NSPopUpButton?
+    private var providerModelField: NSTextField?
+    private var providerURLField: NSTextField?
+    private var providerKeyField: NSSecureTextField?
+    private var providerNote: NSTextField?
+    private var providerAccessButton: NSButton?
     var requestClose: (() -> Void)?
     var requestSelection: (() -> Void)?
 
@@ -328,29 +339,70 @@ private final class IntelligenceViewController: NSViewController, NSTextFieldDel
         actionRow.addArrangedSubview(NSView())
         content.addArrangedSubview(actionRow)
 
-        content.addArrangedSubview(label("PERSONAL SIGNAL", size: 9, weight: .bold, color: Palette.accent))
+        let conversationHeader = NSStackView()
+        conversationHeader.orientation = .horizontal
+        conversationHeader.alignment = .centerY
+        conversationHeader.spacing = 8
+        conversationHeader.addArrangedSubview(label("PERSONAL INTELLIGENCE", size: 9, weight: .bold, color: Palette.accent))
+        conversationHeader.addArrangedSubview(NSView())
+        conversationHeader.addArrangedSubview(modelStatus)
+        let modelSettings = NSButton(title: "Model settings", target: self, action: #selector(showModelSettings))
+        modelSettings.isBordered = false
+        modelSettings.font = NSFont.systemFont(ofSize: 10, weight: .medium)
+        modelSettings.contentTintColor = Palette.accent
+        conversationHeader.addArrangedSubview(modelSettings)
+        content.addArrangedSubview(conversationHeader)
+
+        let quickQuestions = NSStackView()
+        quickQuestions.orientation = .horizontal
+        quickQuestions.spacing = 7
+        quickQuestions.addArrangedSubview(button("Explain simply", target: self, action: #selector(explainSimply)))
+        quickQuestions.addArrangedSubview(button("Why it matters", target: self, action: #selector(explainImportance)))
+        quickQuestions.addArrangedSubview(button("Effect on me", target: self, action: #selector(explainEffect)))
+        quickQuestions.addArrangedSubview(NSView())
+        content.addArrangedSubview(quickQuestions)
+
+        let questionRow = NSStackView()
+        questionRow.orientation = .horizontal
+        questionRow.alignment = .centerY
+        questionRow.spacing = 8
+        questionField.placeholderString = "Ask anything about this text…"
+        questionField.font = NSFont.systemFont(ofSize: 12)
+        questionField.bezelStyle = .roundedBezel
+        questionField.target = self
+        questionField.action = #selector(askQuestion)
+        questionRow.addArrangedSubview(questionField)
+        questionRow.addArrangedSubview(button("Ask", target: self, action: #selector(askQuestion), primary: true))
+        content.addArrangedSubview(questionRow)
+
         content.addArrangedSubview(result)
 
         let footer = NSStackView()
         footer.orientation = .horizontal
         footer.alignment = .centerY
         footer.spacing = 8
-        let privacy = label("No account · No upload · No model required", size: 10, color: Palette.muted)
+        let privacy = label("Local by default · Your model, your key", size: 10, color: Palette.muted)
+        let browser = NSButton(title: "Add browser eyes ↗", target: self, action: #selector(openBrowserCompanion))
+        browser.isBordered = false
+        browser.font = NSFont.systemFont(ofSize: 10, weight: .medium)
+        browser.contentTintColor = Palette.accent
         let copy = NSButton(title: "Copy result", target: self, action: #selector(copyResult))
         copy.isBordered = false
         copy.font = NSFont.systemFont(ofSize: 10, weight: .medium)
         copy.contentTintColor = Palette.accent
         footer.addArrangedSubview(privacy)
         footer.addArrangedSubview(NSView())
+        footer.addArrangedSubview(browser)
         footer.addArrangedSubview(copy)
         content.addArrangedSubview(footer)
 
-        [brandRow, heading, profileLabel, profileField, inputHeader, source, actionRow, result, footer].forEach {
+        [brandRow, heading, profileLabel, profileField, inputHeader, source, actionRow, conversationHeader, quickQuestions, questionRow, result, footer].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             $0.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         }
 
-        result.textView.string = "Your strongest personalized connections will appear here. Intellect can also decide that copied text contains nothing important enough to interrupt you."
+        result.textView.string = "Analyze locally with no model, or connect Gemini Free, OpenRouter Free, or Ollama and ask questions in plain language. Verified source quotes appear with every grounded answer."
+        refreshModelStatus()
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
@@ -408,10 +460,230 @@ private final class IntelligenceViewController: NSViewController, NSTextFieldDel
         status.textColor = Palette.green
     }
 
+    @objc private func explainSimply() {
+        runQuestion("Explain this simply. Define any jargon and tell me the main point.")
+    }
+
+    @objc private func explainImportance() {
+        runQuestion("Why does this matter to me based only on what you actually know about my profile?")
+    }
+
+    @objc private func explainEffect() {
+        runQuestion("How could this affect me, and what is the smallest useful next step?")
+    }
+
+    @objc private func askQuestion() {
+        runQuestion(questionField.stringValue)
+    }
+
+    private func runQuestion(_ rawQuestion: String) {
+        guard !isRequesting else { return }
+        let question = rawQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = source.textView.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        let profile = profileField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !profile.isEmpty else {
+            result.textView.string = "Start with one sentence about what matters to you, then ask again."
+            view.window?.makeFirstResponder(profileField)
+            return
+        }
+        guard text.count >= 24 else {
+            result.textView.string = "Paste or select the source text you want to discuss first."
+            return
+        }
+        guard !question.isEmpty else {
+            view.window?.makeFirstResponder(questionField)
+            return
+        }
+        let settings = DesktopModelSettings.load()
+        if settings.provider.needsAPIKey && DesktopKeychain.value(for: settings.provider)?.isEmpty != false {
+            showModelSettings()
+            return
+        }
+
+        if conversationSource != text {
+            chatHistory = []
+            conversationSource = text
+        }
+        UserDefaults.standard.set(profile, forKey: profileKey)
+        questionField.stringValue = ""
+        questionField.isEnabled = false
+        isRequesting = true
+        status.stringValue = "READING · \(settings.provider.displayName.uppercased())"
+        status.textColor = Palette.accent
+        result.textView.string = "Reading the source and connecting it to your confirmed profile…"
+        let previousHistory = chatHistory
+        DesktopModelClient(settings: settings).answer(
+            question: question,
+            source: text,
+            profile: profile,
+            history: previousHistory
+        ) { [weak self] response in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.questionField.isEnabled = true
+                self.isRequesting = false
+                switch response {
+                case .success(let answer):
+                    self.chatHistory.append(DesktopChatTurn(role: "user", content: question))
+                    self.chatHistory.append(DesktopChatTurn(role: "assistant", content: answer.answer))
+                    self.chatHistory = Array(self.chatHistory.suffix(8))
+                    self.render(answer: answer, question: question)
+                    self.status.stringValue = "GROUNDED · \(settings.provider.displayName.uppercased())"
+                    self.status.textColor = Palette.green
+                    self.titleLabel.stringValue = "Here’s the simple version."
+                case .failure(let error):
+                    self.result.textView.string = "The model could not answer.\n\n\(error.localizedDescription)\n\nYour local analysis still works without a model."
+                    self.status.stringValue = "MODEL NEEDS ATTENTION"
+                    self.status.textColor = Palette.accent
+                }
+            }
+        }
+    }
+
+    private func render(answer: DesktopChatAnswer, question: String) {
+        var sections = ["YOU\n\(question)", "INTELLECT\n\(answer.answer)"]
+        if !answer.citations.isEmpty {
+            sections.append("VERIFIED SOURCE\n" + answer.citations.map { "“\($0.quote)”" }.joined(separator: "\n\n"))
+        }
+        if !answer.suggestedQuestions.isEmpty {
+            sections.append("USEFUL FOLLOW-UPS\n" + answer.suggestedQuestions.map { "• \($0)" }.joined(separator: "\n"))
+        }
+        var metadata = answer.provider
+        if answer.redactionCount > 0 { metadata += " · \(answer.redactionCount) sensitive item(s) redacted" }
+        if let warning = answer.warning { metadata += "\n\(warning)" }
+        sections.append(metadata)
+        result.textView.string = sections.joined(separator: "\n\n")
+    }
+
+    private func refreshModelStatus() {
+        let settings = DesktopModelSettings.load()
+        let configured = settings.provider == .ollama || !(DesktopKeychain.value(for: settings.provider) ?? "").isEmpty
+        modelStatus.stringValue = configured ? settings.provider.displayName.uppercased() : "CONNECT A FREE MODEL"
+        modelStatus.textColor = configured ? Palette.green : Palette.muted
+    }
+
+    @objc private func showModelSettings() {
+        let current = DesktopModelSettings.load()
+        let popup = NSPopUpButton()
+        popup.addItems(withTitles: DesktopProvider.allCases.map(\.displayName))
+        popup.selectItem(at: DesktopProvider.allCases.firstIndex(of: current.provider) ?? 0)
+        popup.target = self
+        popup.action = #selector(providerChoiceChanged)
+
+        let model = NSTextField(string: current.model)
+        model.placeholderString = "Model"
+        let baseURL = NSTextField(string: current.baseURL)
+        baseURL.placeholderString = "Provider URL"
+        let key = NSSecureTextField()
+        key.placeholderString = DesktopKeychain.value(for: current.provider) == nil ? "Paste your API key" : "Key already saved — leave blank to keep it"
+        let note = label(current.provider.privacyNote, size: 10, color: Palette.muted)
+        let getAccess = NSButton(title: current.provider == .ollama ? "Download Ollama ↗" : "Get a free key ↗", target: self, action: #selector(openProviderAccess))
+        getAccess.isBordered = false
+        getAccess.contentTintColor = Palette.accent
+
+        providerPopup = popup
+        providerModelField = model
+        providerURLField = baseURL
+        providerKeyField = key
+        providerNote = note
+        providerAccessButton = getAccess
+
+        let stack = NSStackView(views: [
+            label("MODEL PROVIDER", size: 9, weight: .bold, color: Palette.accent), popup,
+            label("MODEL", size: 9, weight: .bold, color: Palette.accent), model,
+            label("BASE URL", size: 9, weight: .bold, color: Palette.accent), baseURL,
+            label("API KEY · SAVED IN MACOS KEYCHAIN", size: 9, weight: .bold, color: Palette.accent), key,
+            note, getAccess,
+        ])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 7
+        stack.frame = NSRect(x: 0, y: 0, width: 430, height: 255)
+        [popup, model, baseURL, key, note, getAccess].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            $0.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+
+        let alert = NSAlert()
+        alert.messageText = "Connect your own free model"
+        alert.informativeText = "Intellect never bundles a shared paid key. Your choice applies only to questions you explicitly ask."
+        alert.accessoryView = stack
+        alert.addButton(withTitle: "Save model")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn,
+           let provider = selectedProvider() {
+            let settings = DesktopModelSettings(
+                provider: provider,
+                model: model.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
+                baseURL: baseURL.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+            guard !settings.model.isEmpty, !settings.baseURL.isEmpty else {
+                result.textView.string = "Add both a model name and provider URL."
+                clearProviderEditor()
+                return
+            }
+            do {
+                let keyValue = key.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                if provider.needsAPIKey && !keyValue.isEmpty {
+                    try DesktopKeychain.save(keyValue, for: provider)
+                }
+                settings.save()
+                refreshModelStatus()
+                status.stringValue = "MODEL SETTINGS SAVED"
+                status.textColor = Palette.green
+            } catch {
+                result.textView.string = error.localizedDescription
+            }
+        }
+        clearProviderEditor()
+    }
+
+    private func selectedProvider() -> DesktopProvider? {
+        guard let index = providerPopup?.indexOfSelectedItem,
+              DesktopProvider.allCases.indices.contains(index) else { return nil }
+        return DesktopProvider.allCases[index]
+    }
+
+    @objc private func providerChoiceChanged() {
+        guard let provider = selectedProvider() else { return }
+        let recommended = DesktopModelSettings.recommended(for: provider)
+        providerModelField?.stringValue = recommended.model
+        providerURLField?.stringValue = recommended.baseURL
+        providerKeyField?.stringValue = ""
+        providerKeyField?.placeholderString = DesktopKeychain.value(for: provider) == nil
+            ? (provider.needsAPIKey ? "Paste your API key" : "No API key needed")
+            : "Key already saved — leave blank to keep it"
+        providerNote?.stringValue = provider.privacyNote
+        providerAccessButton?.title = provider == .ollama ? "Download Ollama ↗" : "Get a free key ↗"
+    }
+
+    @objc private func openProviderAccess() {
+        guard let provider = selectedProvider(), let url = provider.keyURL else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func clearProviderEditor() {
+        providerPopup = nil
+        providerModelField = nil
+        providerURLField = nil
+        providerKeyField = nil
+        providerNote = nil
+        providerAccessButton = nil
+    }
+
+    @objc private func openBrowserCompanion() {
+        if let url = URL(string: "https://github.com/anthonye4259/intellect/releases/latest") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     @objc private func clearText() {
         source.textView.string = ""
+        questionField.stringValue = ""
+        chatHistory = []
+        conversationSource = ""
         result.textView.string = "Ready when something matters."
-        titleLabel.stringValue = "Find the signal."
+        titleLabel.stringValue = "Your intelligence desk."
     }
 
     @objc private func copyResult() {

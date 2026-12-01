@@ -12,7 +12,7 @@ Android’s PWA Share Target is supported by installed Chromium-based browsers; 
 
 Full Xcode is required to compile, sign, simulate, or install the native iPhone targets because Command Line Tools do not contain the iOS SDK. Sideloading still requires Apple code signing; a free personal team may require periodic reinstalling. TestFlight, App Store distribution, stable entitlements, and notarization require publisher-owned Apple credentials.
 
-The current Mac artifact targets Intel macOS 12+, matching the development machine. It is ad-hoc signed and not notarized. Accessibility selection access is optional and must be granted once in System Preferences. Some apps do not expose selected text or bounds through Accessibility, in which case clipboard analysis remains the fallback.
+The tagged Mac artifact is universal for Intel and Apple Silicon on macOS 12+. It is ad-hoc signed and not notarized. Accessibility selection access is optional and must be granted once in System Preferences. Some apps do not expose selected text or bounds through Accessibility, in which case clipboard analysis remains the fallback.
 
 ## Browser permissions
 
@@ -30,7 +30,9 @@ Native Mac and native iOS clients do not yet implement the shared encrypted prot
 
 ## API keys
 
-Chrome extensions cannot directly use the operating-system keychain. Cloud keys are session-only by default. “Remember this key” stores it in extension-local browser storage and is explicitly less secure than a system keychain. Keys are never synced. The native clients currently expose only free deterministic local analysis.
+Chrome extensions cannot directly use the operating-system keychain. Cloud keys are session-only by default. “Remember this key” stores it in extension-local browser storage and is explicitly less secure than a system keychain. Keys are never synced. The Mac client stores explicitly supplied cloud keys in macOS Keychain; the native iPhone client still exposes only free deterministic local analysis.
+
+The Mac app discusses text the user pastes, copies, or explicitly selects. The Chrome extension remains responsible for continuous tab extraction and in-page overlays; the v0.8 desktop/browser handoff opens the companion release but does not yet share live context between the two processes.
 
 Page conversation requires a configured model. Gemini and OpenRouter offer user-owned free access, but their limits, availability, and data-use terms can change; Ollama avoids a cloud provider but requires a local download and adequate hardware. The extension never bundles a shared maintainer key.
 

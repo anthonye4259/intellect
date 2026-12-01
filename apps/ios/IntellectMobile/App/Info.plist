@@ -3,7 +3,7 @@
 <plist version="1.0"><dict>
   <key>CFBundleDisplayName</key><string>Intellect</string>
   <key>CFBundleName</key><string>Intellect</string>
-  <key>CFBundleShortVersionString</key><string>0.7.0</string>
+  <key>CFBundleShortVersionString</key><string>0.8.0</string>
   <key>CFBundleVersion</key><string>4</string>
   <key>UILaunchScreen</key><dict/>
   <key>CFBundleURLTypes</key><array><dict>

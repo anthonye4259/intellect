@@ -1,23 +1,25 @@
 # Intellect for Mac
 
-Intellect now includes a native, Granola-style macOS menu-bar companion. It is deliberately small and requires no Node.js, Terminal command, account, API key, model runtime, or continuous screen recording.
+Intellect includes a native, Granola-style macOS intelligence desk. Local relevance works immediately with no Node.js, Terminal command, account, API key, model runtime, or continuous screen recording. Optional page conversation connects to the user’s Gemini Free, OpenRouter Free, or local Ollama access.
 
 ## Use it
 
-1. Unzip `Intellect-0.7.0-macOS.zip` and drag `Intellect.app` to Applications.
+1. Unzip `Intellect-0.8.0-macOS.zip` and drag `Intellect.app` to Applications.
 2. Open the app. If macOS blocks the unsigned open-source build, Control-click it, choose **Open**, then confirm.
 3. Add one sentence about what matters to you.
 4. Copy text in any application and press `⌘⇧I`.
 5. Optional: choose **Enable Selected Text…** once. After macOS grants Accessibility access, select text in any accessible app and press `⌘⇧I`; Intellect outlines the exact selection briefly and analyzes only that user-invoked selection.
+6. To ask questions, choose **Model settings** and connect Gemini Free, OpenRouter Free, or Ollama. Cloud keys are stored in macOS Keychain.
 
-The app analyzes clipboard text locally and shows up to three grounded personal connections. It may also return a quiet result when nothing appears relevant.
+The app analyzes clipboard text locally and shows up to three grounded personal connections. It may also return a quiet result when nothing appears relevant. Connected models add simple explanations, personalized impact, recent-turn context, suggested follow-ups, automatic sensitive-pattern redaction, and citations that are shown only when their quotes can be verified against the source.
 
 ## Privacy
 
 - No continuous screen recording.
 - Clipboard analysis needs no Accessibility permission. Direct selection analysis is optional and needs one macOS grant.
 - Accessibility is queried only after the user invokes selection analysis; there is no continuous monitoring.
-- No account or network request.
+- No account or network request for local analysis. Model requests occur only after the user explicitly asks a question.
+- Cloud API keys are stored in macOS Keychain, never embedded in the app, exported, or synced.
 - The profile is stored in the app's local `UserDefaults` container.
 - Clipboard text is analyzed in memory and is not retained.
 
@@ -30,4 +32,4 @@ chmod +x apps/desktop/IntellectMac/build.sh
 apps/desktop/IntellectMac/build.sh
 ```
 
-The first desktop release targets Intel macOS 12+, matching the development machine. A universal, notarized distribution can be produced from Xcode on Apple Silicon once an Apple Developer signing identity is available.
+Tagged releases produce a universal Intel/Apple Silicon build in GitHub Actions. The community artifact is ad-hoc signed; smooth Gatekeeper installation still requires a publisher-owned Apple Developer identity and notarization.

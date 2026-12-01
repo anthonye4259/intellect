@@ -5,8 +5,8 @@ SCRIPT_DIR="${0:A:h}"
 PROJECT_DIR="${SCRIPT_DIR:h:h:h}"
 OUTPUT_DIR="$SCRIPT_DIR/.output"
 APP_DIR="$OUTPUT_DIR/Intellect.app"
-ZIP_PATH="$OUTPUT_DIR/Intellect-0.7.0-macOS.zip"
-DMG_PATH="$OUTPUT_DIR/Intellect-0.7.0-macOS.dmg"
+ZIP_PATH="$OUTPUT_DIR/Intellect-0.8.0-macOS.zip"
+DMG_PATH="$OUTPUT_DIR/Intellect-0.8.0-macOS.dmg"
 DMG_ROOT="$OUTPUT_DIR/dmg-root"
 BUILD_DIR="$OUTPUT_DIR/build"
 
@@ -28,7 +28,8 @@ for ARCH in "${ARCHS[@]}"; do
     -framework AppKit \
     -framework ApplicationServices \
     -framework Carbon \
-    "$SCRIPT_DIR/Sources/main.swift" \
+    -framework Security \
+    "$SCRIPT_DIR"/Sources/*.swift \
     -o "$BUILD_DIR/Intellect-${ARCH}"
 done
 
