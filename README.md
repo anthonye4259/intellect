@@ -2,7 +2,7 @@
 
 Intellect is an open-source personal intelligence layer for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**.
 
-Version 0.9 adds a loopback-only Mac–Chrome bridge to the Granola-style native macOS intelligence desk. When both pieces are open, the browser can hand the current extracted tab to the Mac desk locally, where it becomes the next source for analysis and conversation. It also includes the working Chrome overlay, phone web app, guarded agent actions, encrypted sync, and native iPhone source.
+Version 0.9.1 adds a loopback-only Mac–Chrome bridge to the Granola-style native macOS intelligence desk. When both pieces are open, the browser can hand the current extracted tab to the Mac desk locally, where it becomes the next source for analysis and conversation. It also includes the working Chrome overlay, phone web app, guarded agent actions, encrypted sync, and native iPhone source.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 
@@ -53,7 +53,7 @@ Version 0.9 adds a loopback-only Mac–Chrome bridge to the Granola-style native
 
 Until the Chrome Web Store listing is published:
 
-1. Download and unzip `intellectbrowser-extension-0.9.0-chrome.zip` from the latest GitHub release.
+1. Download and unzip `intellectbrowser-extension-0.9.1-chrome.zip` from the latest GitHub release.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
 3. Pin Intellect, enter one sentence about what matters to you, choose **Save & enable awareness**, and approve Chrome’s one-time website-access prompt.
 
@@ -61,7 +61,7 @@ No Terminal, account, model download, or API key is needed. Store publication wi
 
 ### macOS companion
 
-1. Open `Intellect-0.9.0-macOS.dmg` from the latest release.
+1. Open `Intellect-0.9.1-macOS.dmg` from the latest release.
 2. Drag **Intellect** to Applications. Control-click → **Open** if macOS asks about the unsigned community build.
 3. Add one sentence about what matters to you.
 4. Copy text anywhere and press `⌘⇧I`.

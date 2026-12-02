@@ -18,7 +18,7 @@ import {
 } from '@intellect/personal-memory';
 import { mayAnalyzeUrl } from '@intellect/privacy';
 import type { ContentCommand, RuntimeRequest, RuntimeResponse } from '../lib/messages';
-import { activateExistingWebTabs, ensureContentScript, syncPassiveContentRegistration } from '../lib/permissions';
+import { activateExistingWebTabs, ensureContentScript, hasBrowserAwarenessAccess, syncPassiveContentRegistration } from '../lib/permissions';
 import { IndexedDbVectorMemory } from '../lib/vector-memory';
 import { syncIfConnected } from '../lib/sync';
 import { isMacBridgeRunning, sendContextToMac } from '../lib/bridge';
@@ -32,6 +32,7 @@ import {
   getSettings,
   recordActionLog,
   recordUsage,
+  saveSettings,
   setCachedAnalysis,
 } from '../lib/storage';
 
@@ -65,6 +66,13 @@ async function sendActiveTabToMac(): Promise<boolean> {
   return response?.ok === true;
 }
 
+async function sendActiveTabToMacIfOptedIn(): Promise<void> {
+  const settings = await getSettings();
+  if (!settings.desktopBridgeEnabled || !settings.autoAnalyze) return;
+  if (!(await hasBrowserAwarenessAccess(settings)) || !(await isMacBridgeRunning())) return;
+  await sendActiveTabToMac();
+}
+
 async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> {
   if (request.type === 'CHECK_MAC_BRIDGE') {
     return { ok: true, connected: await isMacBridgeRunning() };
@@ -72,6 +80,10 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
 
   if (request.type === 'SEND_ACTIVE_TAB_TO_MAC') {
     const sent = await sendActiveTabToMac();
+    if (sent) {
+      const settings = await getSettings();
+      await saveSettings({ ...settings, desktopBridgeEnabled: true });
+    }
     return {
       ok: true,
       sent,
@@ -392,6 +404,10 @@ export default defineBackground(() => {
 
   chrome.commands.onCommand.addListener((command) => {
     if (command === 'toggle-assistant') void sendToActiveTab({ type: 'INTELLECT_TOGGLE_PANEL' });
+  });
+
+  chrome.tabs.onActivated.addListener(() => {
+    void sendActiveTabToMacIfOptedIn().catch(() => undefined);
   });
 
   chrome.runtime.onMessage.addListener(

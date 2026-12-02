@@ -16,6 +16,7 @@ export interface AppSettings {
   agentEnabled: boolean;
   autoAnalyze: boolean;
   passiveHighlights: boolean;
+  desktopBridgeEnabled: boolean;
   attentionMode: 'quiet' | 'assist' | 'focus';
   activeProvider: ProviderId;
   providerSettings: Record<ProviderId, ProviderSettings>;
@@ -44,6 +45,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   agentEnabled: true,
   autoAnalyze: false,
   passiveHighlights: true,
+  desktopBridgeEnabled: false,
   attentionMode: 'assist',
   activeProvider: 'ollama',
   providerSettings: structuredClone(DEFAULT_PROVIDERS),
