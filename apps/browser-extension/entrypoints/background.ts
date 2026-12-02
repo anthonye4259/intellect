@@ -21,6 +21,7 @@ import type { ContentCommand, RuntimeRequest, RuntimeResponse } from '../lib/mes
 import { activateExistingWebTabs, ensureContentScript, syncPassiveContentRegistration } from '../lib/permissions';
 import { IndexedDbVectorMemory } from '../lib/vector-memory';
 import { syncIfConnected } from '../lib/sync';
+import { isMacBridgeRunning, sendContextToMac } from '../lib/bridge';
 import {
   ChromeStorageStore,
   clearActionLog,
@@ -54,7 +55,41 @@ async function sendToActiveTab(command: ContentCommand): Promise<void> {
   await chrome.tabs.sendMessage(tab.id, command).catch(() => undefined);
 }
 
+async function sendActiveTabToMac(): Promise<boolean> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) return false;
+  await ensureContentScript(tab.id).catch(() => undefined);
+  const response = await chrome.tabs.sendMessage(tab.id, {
+    type: 'INTELLECT_SEND_CONTEXT_TO_MAC',
+  } satisfies ContentCommand).catch(() => undefined) as { ok?: boolean } | undefined;
+  return response?.ok === true;
+}
+
 async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> {
+  if (request.type === 'CHECK_MAC_BRIDGE') {
+    return { ok: true, connected: await isMacBridgeRunning() };
+  }
+
+  if (request.type === 'SEND_ACTIVE_TAB_TO_MAC') {
+    const sent = await sendActiveTabToMac();
+    return {
+      ok: true,
+      sent,
+      message: sent
+        ? 'Current tab sent to the Mac intelligence desk.'
+        : 'Start Intellect on the Mac and approve its local bridge access first.',
+    };
+  }
+
+  if (request.type === 'SEND_CONTEXT_TO_MAC') {
+    const sent = await sendContextToMac(request.context);
+    return {
+      ok: true,
+      sent,
+      message: sent ? 'Current tab sent to the Mac intelligence desk.' : 'Mac desk is not running.',
+    };
+  }
+
   if (request.type === 'GET_ACTION_LOG') {
     return { ok: true, actionLog: await getActionLog() };
   }

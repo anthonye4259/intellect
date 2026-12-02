@@ -1,6 +1,6 @@
 # Roadmap
 
-## Shipped in source — v0.8
+## Shipped in source — v0.9
 
 - [x] Local-first Chrome extension with one-sentence onboarding and no required model.
 - [x] Exact source grounding, quiet results, impact summaries, saved intelligence, and explicit memory proposals.
@@ -20,6 +20,7 @@
 - [x] Guided no-owner-cost model setup for Gemini Free, OpenRouter Free, and local Ollama using user-owned credentials.
 - [x] Granola-style native Mac intelligence desk with local clipboard/selection analysis and explicit source conversation.
 - [x] Mac Keychain storage for user-owned Gemini/OpenRouter keys, local Ollama routing, source redaction, citation verification, and browser-companion handoff.
+- [x] Loopback-only Mac–Chrome bridge that sends the current extracted tab to the native Mac desk with one local permission approval.
 - [x] GitHub CI for TypeScript, macOS compilation, iOS project compilation, Pages, and tagged releases.
 
 ## Publisher and infrastructure work
@@ -36,7 +37,7 @@
 
 - [ ] Add signed OAuth connectors one at a time, with granular scopes, previews, revocation, and per-tool evaluation before any direct account mutation is considered.
 - [ ] Reuse the browser extension as a packaged Safari Web Extension after signed iOS/macOS containers are available.
-- [ ] Add encrypted sync to the native Mac and native iOS clients; browser and PWA sync are the current interoperable pair.
+- [ ] Add encrypted sync to the native Mac and native iOS clients; the Mac–Chrome bridge is local context handoff, while browser and PWA sync remain the current interoperable memory pair.
 - [ ] Add a user-controlled daily/weekly Quiet recap with local notifications.
 - [ ] Add richer clustering across repeated saved signals without silently confirming memory.
 - [ ] Add Edge and Firefox release packaging.

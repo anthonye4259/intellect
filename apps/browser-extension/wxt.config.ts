@@ -18,7 +18,7 @@ export default defineConfig({
     name: 'Intellect — Personal AI',
     short_name: 'Intellect',
     description: 'A private, local-first intelligence layer that shows what matters to you.',
-    version: '0.8.0',
+    version: '0.9.0',
     minimum_chrome_version: '120',
     permissions: ['storage', 'contextMenus', 'activeTab', 'scripting'],
     optional_host_permissions: ['http://*/*', 'https://*/*'],

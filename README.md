@@ -2,7 +2,7 @@
 
 Intellect is an open-source personal intelligence layer for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**.
 
-Version 0.8 adds a Granola-style native macOS intelligence desk with grounded conversation, secure Keychain-backed free-model connections, and a browser-companion handoff. It also includes the working Chrome overlay, phone web app, guarded agent actions, encrypted sync, and native iPhone source.
+Version 0.9 adds a loopback-only Mac–Chrome bridge to the Granola-style native macOS intelligence desk. When both pieces are open, the browser can hand the current extracted tab to the Mac desk locally, where it becomes the next source for analysis and conversation. It also includes the working Chrome overlay, phone web app, guarded agent actions, encrypted sync, and native iPhone source.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 
@@ -27,6 +27,7 @@ Version 0.8 adds a Granola-style native macOS intelligence desk with grounded co
 
 - Chrome extension works on macOS, Windows, and Linux with the same local-first behavior.
 - Native universal Intel/Apple Silicon macOS 12+ intelligence desk with `⌘⇧I`, clipboard/selection analysis, simple conversation, verified quotes, recent-turn context, and no required account or model.
+- Optional loopback-only Mac–Chrome bridge. The extension can hand the current extracted tab to the open Mac desk over `127.0.0.1`; no page content is sent to a hosted Intellect service.
 - User-owned Gemini Free, OpenRouter Free, and Ollama connections; cloud credentials live in macOS Keychain and the project carries no shared inference key.
 - Optional one-time macOS Accessibility permission enables user-invoked selected-text analysis from other apps; it never continuously watches the screen.
 - A temporary visual outline shows which selected text was read, then disappears.
@@ -52,7 +53,7 @@ Version 0.8 adds a Granola-style native macOS intelligence desk with grounded co
 
 Until the Chrome Web Store listing is published:
 
-1. Download and unzip `intellectbrowser-extension-0.8.0-chrome.zip` from the latest GitHub release.
+1. Download and unzip `intellectbrowser-extension-0.9.0-chrome.zip` from the latest GitHub release.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
 3. Pin Intellect, enter one sentence about what matters to you, choose **Save & enable awareness**, and approve Chrome’s one-time website-access prompt.
 
@@ -60,12 +61,14 @@ No Terminal, account, model download, or API key is needed. Store publication wi
 
 ### macOS companion
 
-1. Open `Intellect-0.8.0-macOS.dmg` from the latest release.
+1. Open `Intellect-0.9.0-macOS.dmg` from the latest release.
 2. Drag **Intellect** to Applications. Control-click → **Open** if macOS asks about the unsigned community build.
 3. Add one sentence about what matters to you.
 4. Copy text anywhere and press `⌘⇧I`.
 5. Optionally choose **Enable Selected Text…** once to analyze the current selection without copying.
 6. Choose **Model settings** only if you want conversation; connect Gemini Free, OpenRouter Free, or Ollama. The Chrome companion remains the browser eyes for automatic tab highlights.
+
+With both the Mac app and extension open, choose **Connect Mac desk** in the extension popup once. Intellect then shares the current extracted tab with the Mac desk locally; the extension remains fully usable if the Mac app is closed.
 
 ### Phone without an app store
 
@@ -112,7 +115,7 @@ Then open **Settings → Sync**, create a private vault, and copy the pairing li
 ```text
 apps/browser-extension       Chrome UI, live feed adapters, exact highlights, memory and sync client
 apps/mobile-web              Installable offline phone PWA and Android share target
-apps/desktop                 Native macOS menu-bar and selected-text companion
+apps/desktop                 Native macOS menu-bar, selected-text companion, and loopback browser bridge
 apps/ios                     SwiftUI app, Share Extension, Vision OCR, and App Intents source
 apps/sync-server             Self-hosted opaque encrypted-vault service
 packages/context-extraction  DOM and social-feed context adapters

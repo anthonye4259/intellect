@@ -32,7 +32,7 @@ Native Mac and native iOS clients do not yet implement the shared encrypted prot
 
 Chrome extensions cannot directly use the operating-system keychain. Cloud keys are session-only by default. “Remember this key” stores it in extension-local browser storage and is explicitly less secure than a system keychain. Keys are never synced. The Mac client stores explicitly supplied cloud keys in macOS Keychain; the native iPhone client still exposes only free deterministic local analysis.
 
-The Mac app discusses text the user pastes, copies, or explicitly selects. The Chrome extension remains responsible for continuous tab extraction and in-page overlays; the v0.8 desktop/browser handoff opens the companion release but does not yet share live context between the two processes.
+The Mac app discusses text the user pastes, copies, explicitly selects, or sends from the Chrome companion. The optional bridge binds only to `127.0.0.1:42817`, accepts bounded extracted-text JSON, and has no route for executing actions or reading the Mac. Both apps must be running, and Chrome must grant the one-time local bridge permission. The browser extension remains responsible for continuous tab extraction and in-page overlays; the Mac app receives extracted text, not page pixels or protected browser content.
 
 Page conversation requires a configured model. Gemini and OpenRouter offer user-owned free access, but their limits, availability, and data-use terms can change; Ollama avoids a cloud provider but requires a local download and adequate hardware. The extension never bundles a shared maintainer key.
 

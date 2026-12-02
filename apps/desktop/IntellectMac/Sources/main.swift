@@ -428,6 +428,20 @@ private final class IntelligenceViewController: NSViewController, NSTextFieldDel
         analyzeText()
     }
 
+    func receive(browserContext: BrowserBridgeContext) {
+        let incoming = browserContext.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard incoming.count >= 24 else { return }
+        source.textView.string = incoming
+        chatHistory = []
+        conversationSource = ""
+        titleLabel.stringValue = browserContext.title.isEmpty
+            ? "Chrome signal received."
+            : "Chrome · \(String(browserContext.title.prefix(42)))"
+        analyzeText()
+        status.stringValue = "CHROME TAB RECEIVED · ANALYZED LOCALLY"
+        status.textColor = Palette.green
+    }
+
     @objc private func analyzeText() {
         let text = source.textView.string.trimmingCharacters(in: .whitespacesAndNewlines)
         let profile = profileField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -700,6 +714,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: IntelligenceViewController!
     private var hotKeyRef: EventHotKeyRef?
     private var hotKeyHandler: EventHandlerRef?
+    private var bridge: LocalBridgeServer!
     private let selectionOverlay = SelectionOverlay()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -707,6 +722,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         buildPanel()
         buildStatusMenu()
         registerHotKey()
+        bridge = LocalBridgeServer { [weak self] context in
+            self?.showPanel()
+            self?.controller.receive(browserContext: context)
+        }
+        bridge.start()
 
         if !UserDefaults.standard.bool(forKey: "intellect.hasLaunched") {
             UserDefaults.standard.set(true, forKey: "intellect.hasLaunched")
@@ -845,6 +865,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        bridge?.stop()
         if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
         if let hotKeyHandler { RemoveEventHandler(hotKeyHandler) }
     }

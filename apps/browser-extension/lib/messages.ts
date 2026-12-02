@@ -19,7 +19,10 @@ export type RuntimeRequest =
   | { type: 'EXECUTE_ACTION'; action: AgentActionProposal; confirmed: boolean }
   | { type: 'GET_ACTION_LOG' }
   | { type: 'CLEAR_ACTION_LOG' }
-  | { type: 'TEST_PROVIDER'; providerId: ProviderId };
+  | { type: 'TEST_PROVIDER'; providerId: ProviderId }
+  | { type: 'CHECK_MAC_BRIDGE' }
+  | { type: 'SEND_ACTIVE_TAB_TO_MAC' }
+  | { type: 'SEND_CONTEXT_TO_MAC'; context: ExtractedPageContext };
 
 export type RuntimeResponse =
   | { ok: true; analysis: AnalysisResult; cached?: boolean }
@@ -28,6 +31,8 @@ export type RuntimeResponse =
   | { ok: true; actions: AgentActionProposal[] }
   | { ok: true; actionLog: ActionLogEntry[] }
   | { ok: true; execution: ActionLogEntry }
+  | { ok: true; connected: boolean }
+  | { ok: true; sent: boolean; message: string }
   | { ok: true; message: string }
   | { ok: false; error: string; code?: string };
 
@@ -35,7 +40,8 @@ export type ContentCommand =
   | { type: 'INTELLECT_PING' }
   | { type: 'INTELLECT_TOGGLE_PANEL' }
   | { type: 'INTELLECT_TRIGGER_ANALYSIS' }
-  | { type: 'INTELLECT_SHOW_SELECTION'; selection?: string };
+  | { type: 'INTELLECT_SHOW_SELECTION'; selection?: string }
+  | { type: 'INTELLECT_SEND_CONTEXT_TO_MAC' };
 
 export function sendRuntimeMessage(request: RuntimeRequest): Promise<RuntimeResponse> {
   return chrome.runtime.sendMessage(request) as Promise<RuntimeResponse>;

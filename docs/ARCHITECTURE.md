@@ -7,6 +7,7 @@ Intellect is one personal intelligence engine with multiple context adapters. Th
 ```mermaid
 flowchart LR
   B["Browser context adapter"] --> C["Portable context"]
+  B -. "optional loopback handoff" .-> D
   D["Desktop context adapter"] --> C
   M["Mobile share and Safari adapter"] --> C
   C --> P["Privacy boundary"]
@@ -101,7 +102,7 @@ The sync server is intentionally content-blind. It implements create/get/compare
 
 - Chrome provides the richest in-page experience, including dynamic social-feed highlights.
 - The phone PWA provides immediate installability, offline local analysis, a saved feed, Android share target, and the same encrypted sync.
-- The macOS intelligence desk provides hotkey, clipboard, and user-invoked Accessibility selection analysis; optional conversation routes explicitly submitted context to a user-owned Gemini/OpenRouter key or local Ollama. Cloud credentials live in macOS Keychain, and returned quotes are verified locally before display.
+- The macOS intelligence desk provides hotkey, clipboard, and user-invoked Accessibility selection analysis; an optional loopback-only bridge accepts the current extracted Chrome tab on `127.0.0.1:42817`. Optional conversation routes explicitly submitted context to a user-owned Gemini/OpenRouter key or local Ollama. Cloud credentials live in macOS Keychain, and returned quotes are verified locally before display.
 - Native iOS source provides Share Sheet text/URL intake, Vision OCR for explicitly shared screenshots, and App Intents. It does not attempt a forbidden system-wide overlay.
 
 ## Cross-platform contracts

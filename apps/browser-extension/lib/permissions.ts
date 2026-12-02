@@ -1,10 +1,16 @@
 import type { ProviderSettings } from '@intellect/model-providers';
 import { mayAnalyzeUrl, type SiteAccessPolicy } from '@intellect/privacy';
 import { saveSettings, type AppSettings } from './storage';
+import { MAC_BRIDGE_ORIGIN } from './bridge';
 
 const PASSIVE_SCRIPT_ID = 'intellect-passive-access-v1';
 const CONTENT_SCRIPT_FILE = 'content-scripts/content.js';
 export const ALL_WEB_ORIGINS = ['http://*/*', 'https://*/*'];
+
+export async function requestMacBridgeAccess(): Promise<boolean> {
+  if (await chrome.permissions.contains({ origins: [MAC_BRIDGE_ORIGIN] })) return true;
+  return chrome.permissions.request({ origins: [MAC_BRIDGE_ORIGIN] });
+}
 
 function normalizedHost(value: string): string | undefined {
   const candidate = value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');

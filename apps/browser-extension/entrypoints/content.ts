@@ -764,6 +764,15 @@ export default defineContentScript({
       if (command.type === 'INTELLECT_TOGGLE_PANEL') setOpen(!isOpen);
       if (command.type === 'INTELLECT_TRIGGER_ANALYSIS') void runAnalysis('manual', true);
       if (command.type === 'INTELLECT_SHOW_SELECTION') void explainCurrentSelection(command.selection);
+      if (command.type === 'INTELLECT_SEND_CONTEXT_TO_MAC') {
+        const context = extractPageContext(document, location.href, {
+          maxCharacters: settings.maxSourceCharacters * 2,
+        });
+        void sendRuntimeMessage({ type: 'SEND_CONTEXT_TO_MAC', context }).then((response) => {
+          sendResponse({ ok: response.ok && 'sent' in response && response.sent });
+        });
+        return true;
+      }
     });
 
     if (
