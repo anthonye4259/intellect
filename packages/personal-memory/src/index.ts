@@ -64,13 +64,29 @@ export interface SavedInsight {
   feedback?: 'useful' | 'not-useful';
 }
 
+export type WorkspaceItemKind = 'note' | 'task';
+export type WorkspaceItemStatus = 'open' | 'done';
+
+export interface WorkspaceItem {
+  id: string;
+  kind: WorkspaceItemKind;
+  title: string;
+  content: string;
+  status: WorkspaceItemStatus;
+  sourceUrl?: string;
+  sourceTitle?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PersonalMemorySnapshot {
   profile: PersonalProfile;
   records: MemoryRecord[];
   insights: SavedInsight[];
+  workspace?: WorkspaceItem[];
 }
 
-export type VectorDocumentKind = 'profile' | 'confirmed-memory' | 'saved-insight';
+export type VectorDocumentKind = 'profile' | 'confirmed-memory' | 'saved-insight' | 'workspace';
 
 export interface VectorDocument {
   id: string;
@@ -96,6 +112,7 @@ export const MEMORY_KEYS = {
   profile: 'intellect.profile.v1',
   records: 'intellect.memories.v1',
   insights: 'intellect.insights.v1',
+  workspace: 'intellect.workspace.v1',
 } as const;
 
 export function createEmptyProfile(now = new Date().toISOString()): PersonalProfile {
@@ -346,6 +363,34 @@ export class PersonalMemoryRepository {
     );
   }
 
+  async listWorkspaceItems(): Promise<WorkspaceItem[]> {
+    return (await this.store.get<WorkspaceItem[]>(MEMORY_KEYS.workspace)) ?? [];
+  }
+
+  async upsertWorkspaceItem(item: WorkspaceItem): Promise<void> {
+    const items = await this.listWorkspaceItems();
+    const now = new Date().toISOString();
+    await this.store.set(
+      MEMORY_KEYS.workspace,
+      [{ ...item, updatedAt: now }, ...items.filter((existing) => existing.id !== item.id)].slice(0, 500),
+    );
+  }
+
+  async setWorkspaceItemStatus(id: string, status: WorkspaceItemStatus): Promise<void> {
+    const items = await this.listWorkspaceItems();
+    const existing = items.find((item) => item.id === id);
+    if (!existing) return;
+    await this.upsertWorkspaceItem({ ...existing, status });
+  }
+
+  async deleteWorkspaceItem(id: string): Promise<void> {
+    const items = await this.listWorkspaceItems();
+    await this.store.set(
+      MEMORY_KEYS.workspace,
+      items.filter((item) => item.id !== id),
+    );
+  }
+
   async proposeMemoryFromInsight(id: string): Promise<MemoryRecord | undefined> {
     const insight = (await this.listInsights()).find((item) => item.id === id);
     if (!insight || insight.feedback !== 'useful') return undefined;
@@ -386,6 +431,7 @@ export class PersonalMemoryRepository {
       profile: await this.getProfile(),
       records: await this.listRecords(),
       insights: await this.listInsights(),
+      workspace: await this.listWorkspaceItems(),
     };
   }
 
@@ -394,6 +440,7 @@ export class PersonalMemoryRepository {
       this.saveProfile(personalProfileSchema.parse(snapshot.profile)),
       this.store.set(MEMORY_KEYS.records, snapshot.records.slice(0, 500)),
       this.store.set(MEMORY_KEYS.insights, snapshot.insights.slice(0, 500)),
+      this.store.set(MEMORY_KEYS.workspace, (snapshot.workspace ?? []).slice(0, 500)),
     ]);
   }
 

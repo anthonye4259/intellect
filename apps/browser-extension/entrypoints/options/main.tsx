@@ -1,10 +1,11 @@
-import { parseNaturalLanguageProfile, PersonalMemoryRepository, type MemoryRecord, type PersonalProfile, type SavedInsight } from '@intellect/personal-memory';
+import { parseNaturalLanguageProfile, PersonalMemoryRepository, type MemoryRecord, type PersonalProfile, type SavedInsight, type WorkspaceItem } from '@intellect/personal-memory';
 import { Button, Card, LogoMark, Spinner } from '@intellect/shared-ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProviderId } from '@intellect/model-providers';
 import type { ActionLogEntry } from '@intellect/action-engine';
 import { sendRuntimeMessage } from '../../lib/messages';
+import { CONNECTOR_DEFINITIONS } from '../../lib/connectors';
 import {
   enableBrowserAwareness,
   hasBrowserAwarenessAccess,
@@ -34,12 +35,13 @@ import {
   hasProviderKey,
   saveProviderKey,
   saveSettings,
+  setProviderKeyPersistence,
   type AppSettings,
   type DailyUsage,
 } from '../../lib/storage';
 import './style.css';
 
-type Tab = 'profile' | 'intelligence' | 'actions' | 'privacy' | 'memory' | 'sync';
+type Tab = 'profile' | 'intelligence' | 'actions' | 'privacy' | 'memory' | 'inbox' | 'apps' | 'sync';
 const memory = new PersonalMemoryRepository(new ChromeStorageStore());
 const semanticMemory = new IndexedDbVectorMemory();
 const PROVIDER_LABELS: Record<ProviderId, string> = {
@@ -93,11 +95,13 @@ function Toggle({ checked, onChange, label, description }: { checked: boolean; o
 }
 
 function App() {
-  const [tab, setTab] = useState<Tab>('profile');
+  const requestedTab = new URLSearchParams(window.location.search).get('tab');
+  const [tab, setTab] = useState<Tab>(requestedTab === 'intelligence' ? 'intelligence' : requestedTab === 'apps' ? 'apps' : requestedTab === 'inbox' ? 'inbox' : requestedTab === 'memory' ? 'memory' : 'profile');
   const [profile, setProfile] = useState<PersonalProfile>();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [insights, setInsights] = useState<SavedInsight[]>([]);
   const [records, setRecords] = useState<MemoryRecord[]>([]);
+  const [workspaceItems, setWorkspaceItems] = useState<WorkspaceItem[]>([]);
   const [usage, setUsage] = useState<DailyUsage>();
   const [actionLog, setActionLog] = useState<ActionLogEntry[]>([]);
   const [onboardingText, setOnboardingText] = useState('');
@@ -117,13 +121,14 @@ function App() {
   const isOnboarding = useMemo(() => !profile?.onboardingText, [profile]);
 
   useEffect(() => {
-    void Promise.all([memory.getProfile(), getSettings(), memory.listInsights(), memory.listRecords(), getDailyUsage()]).then(
-      ([loadedProfile, loadedSettings, loadedInsights, loadedRecords, loadedUsage]) => {
+    void Promise.all([memory.getProfile(), getSettings(), memory.listInsights(), memory.listRecords(), memory.listWorkspaceItems(), getDailyUsage()]).then(
+      ([loadedProfile, loadedSettings, loadedInsights, loadedRecords, loadedWorkspaceItems, loadedUsage]) => {
         setProfile(loadedProfile);
         setOnboardingText(loadedProfile.onboardingText);
         setSettings(loadedSettings);
         setInsights(loadedInsights);
         setRecords(loadedRecords);
+        setWorkspaceItems(loadedWorkspaceItems);
         setUsage(loadedUsage);
         setBusy(false);
         void hasBrowserAwarenessAccess(loadedSettings).then(setBrowserAwarenessActive);
@@ -222,10 +227,14 @@ function App() {
     };
     const permissionGranted = await requestRequiredOrigins(next);
     await saveSettings(next);
-    if (settings.activeProvider !== 'ollama' && apiKey.trim()) {
-      await saveProviderKey(settings.activeProvider, apiKey, rememberKey);
-      setApiKey('');
-      setKeyConfigured(true);
+    if (settings.activeProvider !== 'ollama') {
+      if (apiKey.trim()) {
+        await saveProviderKey(settings.activeProvider, apiKey, rememberKey);
+        setApiKey('');
+        setKeyConfigured(true);
+      } else {
+        await setProviderKeyPersistence(settings.activeProvider, rememberKey);
+      }
     }
     await clearAnalysisCache();
     const saved = await getSettings();
@@ -237,6 +246,29 @@ function App() {
         ? { tone: 'success', text: 'Intelligence settings and site access saved.' }
         : { tone: 'error', text: 'Settings saved, but Chrome did not grant the requested site or provider access.' },
     );
+  };
+
+  const forgetProviderKey = async () => {
+    if (settings.activeProvider === 'ollama' || !keyConfigured) return;
+    if (!confirm(`Forget the ${PROVIDER_LABELS[settings.activeProvider]} API key on this browser?`)) return;
+    await saveProviderKey(settings.activeProvider, '', false);
+    const next = {
+      ...settings,
+      providerSettings: {
+        ...settings.providerSettings,
+        [settings.activeProvider]: {
+          ...activeProvider,
+          rememberKey: false,
+        },
+      },
+    };
+    await saveSettings(next);
+    setSettings(next);
+    setApiKey('');
+    setRememberKey(false);
+    setKeyConfigured(false);
+    await clearAnalysisCache();
+    setNotice({ tone: 'success', text: 'The provider key was forgotten on this browser.' });
   };
 
   const testProvider = async () => {
@@ -263,11 +295,12 @@ function App() {
   };
 
   const deleteMemory = async () => {
-    if (!confirm('Delete your profile, memories, and saved insights from this browser? This cannot be undone.')) return;
+    if (!confirm('Delete your profile, memories, saved insights, notes, and tasks from this browser? This cannot be undone.')) return;
     const previous = await memory.exportAll();
     await Promise.all([
       ...previous.records.map((record) => recordSyncTombstone('record', record.id)),
       ...previous.insights.map((insight) => recordSyncTombstone('insight', insight.id)),
+      ...(previous.workspace ?? []).map((item) => recordSyncTombstone('workspace', item.id)),
     ]);
     await memory.deleteAll();
     await semanticMemory.deleteAll().catch(() => undefined);
@@ -277,6 +310,7 @@ function App() {
     setOnboardingText('');
     setInsights([]);
     setRecords([]);
+    setWorkspaceItems([]);
     setTab('profile');
     setNotice({ tone: 'success', text: 'All personal memory was deleted from this browser.' });
     void syncIfConnected().catch(() => undefined);
@@ -315,12 +349,30 @@ function App() {
     void syncIfConnected().catch(() => undefined);
   };
 
+  const setWorkspaceStatus = async (id: string, status: WorkspaceItem['status']) => {
+    await memory.setWorkspaceItemStatus(id, status);
+    const snapshot = await memory.exportAll();
+    await semanticMemory.sync(snapshot);
+    setWorkspaceItems(snapshot.workspace ?? []);
+    void syncIfConnected().catch(() => undefined);
+  };
+
+  const deleteWorkspaceItem = async (id: string) => {
+    await memory.deleteWorkspaceItem(id);
+    await recordSyncTombstone('workspace', id);
+    const snapshot = await memory.exportAll();
+    await semanticMemory.sync(snapshot);
+    setWorkspaceItems(snapshot.workspace ?? []);
+    void syncIfConnected().catch(() => undefined);
+  };
+
   const reloadSyncedState = async (configuration: SyncConfiguration) => {
     const [snapshot, loadedSettings] = await Promise.all([memory.exportAll(), getSettings()]);
     setProfile(snapshot.profile);
     setOnboardingText(snapshot.profile.onboardingText);
     setRecords(snapshot.records);
     setInsights(snapshot.insights);
+    setWorkspaceItems(snapshot.workspace ?? []);
     setSettings(loadedSettings);
     setSyncConfiguration(configuration);
   };
@@ -423,10 +475,10 @@ function App() {
       <aside className="sidebar">
         <div className="brand"><LogoMark size={36} /><div><strong>Intellect</strong><span>Personal AI</span></div></div>
         <nav aria-label="Settings sections">
-          {(['profile', 'intelligence', 'actions', 'privacy', 'memory', 'sync'] as Tab[]).map((item) => (
+          {(['profile', 'intelligence', 'actions', 'privacy', 'memory', 'inbox', 'apps', 'sync'] as Tab[]).map((item) => (
             <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>
-              <span aria-hidden="true">{item === 'profile' ? '○' : item === 'intelligence' ? '◇' : item === 'actions' ? '→' : item === 'privacy' ? '□' : item === 'sync' ? '↕' : '⌁'}</span>
-              {item[0]?.toUpperCase()}{item.slice(1)}
+              <span aria-hidden="true">{item === 'profile' ? '○' : item === 'intelligence' ? '◇' : item === 'actions' ? '→' : item === 'privacy' ? '□' : item === 'inbox' ? '□' : item === 'apps' ? '+' : item === 'sync' ? '↕' : '⌁'}</span>
+              {item === 'inbox' ? 'Next steps' : item[0]?.toUpperCase()}{item === 'inbox' ? '' : item.slice(1)}
             </button>
           ))}
         </nav>
@@ -441,7 +493,7 @@ function App() {
             <div className="page-heading"><div><p className="eyebrow">Your perspective</p><h1>{isOnboarding ? 'Teach it what matters to you.' : 'Your personal profile'}</h1><p>Only information you review and save becomes confirmed memory.</p></div><Button onClick={saveProfile}>Save profile</Button></div>
             <Card className="onboarding-card">
               <div className="step-number">01</div><div><h2>Start in your own words</h2><p>Describe your work, interests, goals, current projects, and how you prefer information explained.</p></div>
-              <textarea className="natural-input" rows={7} value={onboardingText} onChange={(event) => setOnboardingText(event.target.value)} placeholder="I lead product at a climate-tech startup. I'm currently exploring…" />
+              <textarea className="natural-input" rows={7} value={onboardingText} onChange={(event) => setOnboardingText(event.target.value)} placeholder="I’m studying biology, following new research, and working on a project about…" />
               <div className="card-footer"><span>Parsed locally — no model call</span><Button variant="secondary" onClick={draftProfile}>Draft editable profile</Button></div>
             </Card>
             <div className="section-title"><span>02</span><div><h2>Review what the assistant knows</h2><p>Remove anything incorrect or too personal before saving.</p></div></div>
@@ -503,7 +555,7 @@ function App() {
                 <Toggle checked={rememberKey} onChange={setRememberKey} label="Remember this key" description="Opt in to browser-local persistence. Leave off to forget it when Chrome closes." />
               </>}
               <Toggle checked={activeProvider.enabled} onChange={(enabled) => updateProvider({ enabled })} label="Use this provider for chat and deeper analysis" description="When off, Intellect uses deterministic local relevance only." />
-              <div className="card-footer"><span>Automatic analysis sends content only after local relevance passes. Chat sends page context when you ask.</span><Button variant="secondary" onClick={testProvider}>Test connection</Button></div>
+              <div className="card-footer"><span>Automatic analysis sends content only after local relevance passes. Chat sends page context when you ask.</span><div className="heading-actions">{settings.activeProvider !== 'ollama' && keyConfigured && <Button variant="secondary" onClick={() => void forgetProviderKey()}>Forget key</Button>}<Button variant="secondary" onClick={testProvider}>Test connection</Button></div></div>
             </Card>
             <Card>
               <h2>Attention and cost controls</h2>
@@ -577,6 +629,62 @@ function App() {
             {records.some((record) => record.status === 'confirmed') && <><div className="section-title"><div><h2>Confirmed memories</h2><p>Additional context you explicitly approved.</p></div></div><div className="memory-proposals">{records.filter((record) => record.status === 'confirmed').map((record) => <Card key={record.id}><div><span className="insight-date">{record.category}</span><h3>{record.content}</h3></div><div className="memory-actions"><Button variant="quiet" onClick={() => void setMemoryStatus(record.id, 'inferred')}>Review again</Button><Button variant="danger" onClick={() => void deleteMemoryRecord(record.id)}>Delete</Button></div></Card>)}</div></>}
             <div className="section-title"><div><h2>Saved intelligence</h2><p>Source-backed items you explicitly kept.</p></div></div>
             {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <div className="insight-list">{insights.map((insight) => <Card key={insight.id}><div><span className="insight-date">{new Date(insight.createdAt).toLocaleDateString()}</span><h3>{insight.title}</h3><p>{insight.whyItMatters}</p><a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a></div><div className="memory-actions">{insight.feedback && <span className="status-pill">{insight.feedback}</span>}<Button variant="quiet" onClick={() => void deleteSavedInsight(insight.id)}>Delete</Button></div></Card>)}</div>}
+          </section>
+        )}
+
+        {tab === 'inbox' && (
+          <section>
+            <div className="page-heading">
+              <div><p className="eyebrow">Agentic workspace</p><h1>Keep the next step.</h1><p>Notes and tasks stay on this device until you choose where to send them.</p></div>
+            </div>
+            <Card className="workspace-hero">
+              <div className="card-heading"><div><h2>A quiet inbox for useful things</h2><p>From any insight, choose Note or Task. Nothing is sent, scheduled, or shared automatically.</p></div><span className="status-pill ready">Local</span></div>
+            </Card>
+            {workspaceItems.length === 0 ? <Card className="empty-memory"><span>□</span><h2>No next steps yet</h2><p>Analyze a page, then use Note or Task on an insight to keep it here.</p></Card> : <div className="workspace-list">{[...workspaceItems].sort((left, right) => Number(left.status === 'done') - Number(right.status === 'done')).map((item) => <Card className={`workspace-card ${item.status === 'done' ? 'workspace-done' : ''}`} key={item.id}><div className="workspace-card-body"><span className="workspace-kind">{item.kind === 'task' ? 'Task' : 'Note'}</span><h3>{item.title}</h3><p>{item.content}</p>{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}</div><div className="workspace-actions">{item.kind === 'task' && <Button variant={item.status === 'done' ? 'quiet' : 'secondary'} onClick={() => void setWorkspaceStatus(item.id, item.status === 'done' ? 'open' : 'done')}>{item.status === 'done' ? 'Reopen' : 'Done'}</Button>}<Button variant="danger" onClick={() => void deleteWorkspaceItem(item.id)}>Delete</Button></div></Card>)}</div>}
+          </section>
+        )}
+
+        {tab === 'apps' && (
+          <section>
+            <div className="page-heading">
+              <div>
+                <p className="eyebrow">Optional connections</p>
+                <h1>Connect only what you choose.</h1>
+                <p>Intellect is useful without an account. Add a destination when you want a reviewed idea to become something there.</p>
+              </div>
+            </div>
+            <Card className="apps-hero">
+              <div className="card-heading"><div><h2>Simple by default</h2><p>Nothing runs in the background and nothing is connected silently. Gmail and Google Calendar use the browser session you already have to open reviewed drafts.</p></div><span className="status-pill ready">Local first</span></div>
+            </Card>
+
+            <div className="section-title"><span>01</span><div><h2>Available now</h2><p>These destinations work with the guarded laptop action flow already in Intellect.</p></div></div>
+            <div className="connector-grid">
+              {CONNECTOR_DEFINITIONS.filter((connector) => connector.availability === 'available').map((connector) => (
+                <Card className="connector-card" key={connector.id}>
+                  <div className="connector-card-heading"><span className="connector-icon" aria-hidden="true">{connector.name.slice(0, 1)}</span><span className="status-pill ready">Available</span></div>
+                  <h3>{connector.name}</h3>
+                  <p>{connector.description}</p>
+                  <div className="connector-tags">{connector.capabilities.map((capability) => <span className="connector-tag" key={capability}>{capability}</span>)}</div>
+                  <div className="connector-card-footer">
+                    {connector.homeUrl && <a className="connector-link" href={connector.homeUrl} target="_blank" rel="noreferrer">Open {connector.name} ↗</a>}
+                    <button className="connector-action connector-action-button" onClick={() => setTab('actions')}>Review actions</button>
+                  </div>
+                </Card>
+              ))}
+            </div>
+
+            <div className="section-title"><span>02</span><div><h2>More connections</h2><p>These are the next destinations, added one at a time behind the same small interface.</p></div></div>
+            <div className="connector-grid">
+              {CONNECTOR_DEFINITIONS.filter((connector) => connector.availability === 'next').map((connector) => (
+                <Card className="connector-card connector-card-next" key={connector.id}>
+                  <div className="connector-card-heading"><span className="connector-icon" aria-hidden="true">{connector.name.slice(0, 1)}</span><span className="status-pill">Next</span></div>
+                  <h3>{connector.name}</h3>
+                  <p>{connector.description}</p>
+                  <div className="connector-tags">{connector.capabilities.map((capability) => <span className="connector-tag" key={capability}>{capability}</span>)}</div>
+                  <span className="connector-action">Connection not added yet</span>
+                </Card>
+              ))}
+            </div>
           </section>
         )}
 

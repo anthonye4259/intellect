@@ -1,6 +1,6 @@
-import type { MemoryRecord, PersonalMemorySnapshot, PersonalProfile, SavedInsight } from '@intellect/personal-memory';
+import type { MemoryRecord, PersonalMemorySnapshot, PersonalProfile, SavedInsight, WorkspaceItem } from '@intellect/personal-memory';
 
-export type SyncCollection = 'record' | 'insight';
+export type SyncCollection = 'record' | 'insight' | 'workspace';
 
 export interface SyncTombstone {
   collection: SyncCollection;
@@ -203,6 +203,12 @@ export function mergeSyncPayloads(local: SyncPayload, remote: SyncPayload): Sync
     'insight',
     (insight) => insight.createdAt,
   );
+  const workspace = applyTombstones<WorkspaceItem>(
+    mergeById(local.memory.workspace ?? [], remote.memory.workspace ?? [], (item) => item.updatedAt),
+    tombstones,
+    'workspace',
+    (item) => item.updatedAt,
+  );
   return {
     schemaVersion: 1,
     deviceId: local.deviceId,
@@ -211,6 +217,7 @@ export function mergeSyncPayloads(local: SyncPayload, remote: SyncPayload): Sync
       profile: mergeProfile(local.memory.profile, remote.memory.profile),
       records,
       insights,
+      workspace,
     },
     settings: { ...(remote.settings ?? {}), ...(local.settings ?? {}) },
     tombstones,

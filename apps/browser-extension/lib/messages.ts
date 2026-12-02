@@ -7,13 +7,14 @@ import type {
   SelectionExplanation,
 } from '@intellect/intelligence-engine';
 import type { ProviderId } from '@intellect/model-providers';
-import type { SavedInsight } from '@intellect/personal-memory';
+import type { SavedInsight, WorkspaceItem } from '@intellect/personal-memory';
 
 export type RuntimeRequest =
   | { type: 'ANALYZE_PAGE'; context: ExtractedPageContext; intent: 'automatic' | 'manual'; force?: boolean }
   | { type: 'EXPLAIN_SELECTION'; selection: string; title: string; url: string }
   | { type: 'CHAT_WITH_PAGE'; question: string; context: ExtractedPageContext; history: PageConversationTurn[] }
   | { type: 'SAVE_INSIGHT'; insight: SavedInsight }
+  | { type: 'ADD_WORKSPACE_ITEM'; item: WorkspaceItem }
   | { type: 'FEEDBACK'; insightId: string; feedback: 'useful' | 'not-useful' }
   | { type: 'PLAN_ACTIONS'; context: AgentPlanningContext }
   | { type: 'EXECUTE_ACTION'; action: AgentActionProposal; confirmed: boolean }
@@ -30,6 +31,7 @@ export type RuntimeResponse =
   | { ok: true; chat: PageChatAnswer }
   | { ok: true; actions: AgentActionProposal[] }
   | { ok: true; actionLog: ActionLogEntry[] }
+  | { ok: true; workspaceItem: WorkspaceItem }
   | { ok: true; execution: ActionLogEntry }
   | { ok: true; connected: boolean }
   | { ok: true; sent: boolean; message: string }

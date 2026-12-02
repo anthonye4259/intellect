@@ -11,7 +11,7 @@ import type {
   PersonalizedInsight,
 } from '@intellect/intelligence-engine';
 import type { AgentActionProposal } from '@intellect/action-engine';
-import type { SavedInsight } from '@intellect/personal-memory';
+import type { SavedInsight, WorkspaceItem, WorkspaceItemKind } from '@intellect/personal-memory';
 import { mayAnalyzeUrl } from '@intellect/privacy';
 import type { ContentCommand, RuntimeResponse } from '../lib/messages';
 import { sendRuntimeMessage } from '../lib/messages';
@@ -233,6 +233,27 @@ function createSavedInsight(insight: PersonalizedInsight): SavedInsight {
     urgency: insight.urgency,
     sourceQuote: insight.sourceQuote,
     createdAt: new Date().toISOString(),
+  };
+}
+
+function createWorkspaceItem(insight: PersonalizedInsight, kind: WorkspaceItemKind): WorkspaceItem {
+  const isTask = kind === 'task';
+  const title = isTask
+    ? insight.suggestedAction ?? `Review: ${insight.title}`
+    : insight.title;
+  const content = isTask
+    ? `${insight.whyItMatters}\n\nPotential effect: ${insight.potentialEffect}`
+    : `${insight.explanation}\n\nWhy it matters: ${insight.whyItMatters}`;
+  return {
+    id: `workspace-${kind}-${insight.id}`,
+    kind,
+    title: title.slice(0, 240),
+    content: content.slice(0, 4_000),
+    status: 'open',
+    sourceUrl: location.href,
+    sourceTitle: document.title,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -519,6 +540,42 @@ export default defineContentScript({
           button.disabled = response.ok;
         });
       });
+      body.querySelectorAll<HTMLButtonElement>('[data-workspace-kind]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const insight = result.insights.find((item) => item.id === button.dataset.workspaceId);
+          const kind = button.dataset.workspaceKind;
+          if (!insight || (kind !== 'note' && kind !== 'task')) return;
+          button.disabled = true;
+          const response = await sendRuntimeMessage({
+            type: 'ADD_WORKSPACE_ITEM',
+            item: createWorkspaceItem(insight, kind),
+          });
+          if (response.ok && 'workspaceItem' in response) {
+            button.textContent = 'Added';
+          } else {
+            button.disabled = false;
+            button.textContent = 'Try again';
+          }
+        });
+      });
+      body.querySelectorAll<HTMLButtonElement>('[data-remember]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const insight = result.insights.find((item) => item.id === button.dataset.remember);
+          if (!insight) return;
+          button.disabled = true;
+          const saved = await sendRuntimeMessage({
+            type: 'SAVE_INSIGHT',
+            insight: { ...createSavedInsight(insight), feedback: 'useful' },
+          });
+          if (saved.ok) {
+            await sendRuntimeMessage({ type: 'FEEDBACK', insightId: insight.id, feedback: 'useful' });
+            button.textContent = 'Added for review';
+          } else {
+            button.disabled = false;
+            button.textContent = 'Try again';
+          }
+        });
+      });
       body.querySelectorAll<HTMLButtonElement>('[data-feedback]').forEach((button) => {
         button.addEventListener('click', async () => {
           const insight = result.insights.find((item) => item.id === button.dataset.id);
@@ -557,7 +614,7 @@ export default defineContentScript({
             <p class="ia-quote">“${escapeHtml(insight.sourceQuote)}”</p>
             ${insight.suggestedAction ? `<p class="ia-action"><strong>What you could do:</strong> ${escapeHtml(insight.suggestedAction)}</p>` : ''}
             <details class="ia-confidence"><summary>${Math.round(insight.confidence * 100)}% confidence</summary><p>${escapeHtml(insight.confidenceReason)}</p></details>
-            <div class="ia-row"><button class="ia-button" data-agent-plan="${escapeHtml(insight.id)}">Plan actions</button><button class="ia-button secondary" data-save="${escapeHtml(insight.id)}">Save</button><button class="ia-button ghost" data-feedback="useful" data-id="${escapeHtml(insight.id)}" aria-label="Useful insight">Useful</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not for me</button></div>
+            <div class="ia-row"><button class="ia-button" data-agent-plan="${escapeHtml(insight.id)}">Plan actions</button><button class="ia-button secondary" data-save="${escapeHtml(insight.id)}">Save</button><button class="ia-button ghost" data-workspace-kind="note" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Save this insight as a note">Note</button><button class="ia-button ghost" data-workspace-kind="task" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Add this insight as a task">Task</button><button class="ia-button ghost" data-remember="${escapeHtml(insight.id)}" aria-label="Remember this insight" title="Add a memory proposal for your review">Remember</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not for me</button></div>
             <div class="ia-agent" data-agent-host></div>
           </article>`,
         )

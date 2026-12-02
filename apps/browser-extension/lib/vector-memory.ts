@@ -85,7 +85,12 @@ function documentsFromSnapshot(snapshot: PersonalMemorySnapshot): VectorDocument
     );
     return item ? [item] : [];
   });
-  return [...profileDocuments, ...confirmedMemories, ...savedInsights];
+  const workspaceItems = (snapshot.workspace ?? []).filter((item) => item.status === 'open').flatMap((item) => {
+    const documentText = `${item.title}. ${item.content}`;
+    const documentItem = document(`workspace:${item.id}`, 'workspace', item.id, documentText, item.updatedAt);
+    return documentItem ? [documentItem] : [];
+  });
+  return [...profileDocuments, ...confirmedMemories, ...savedInsights, ...workspaceItems];
 }
 
 export class IndexedDbVectorMemory {
@@ -96,6 +101,7 @@ export class IndexedDbVectorMemory {
       profile: snapshot.profile.updatedAt,
       records: snapshot.records.map((record) => [record.id, record.status, record.updatedAt]),
       insights: snapshot.insights.map((insight) => [insight.id, insight.feedback, insight.createdAt]),
+      workspace: (snapshot.workspace ?? []).map((item) => [item.id, item.status, item.updatedAt]),
     });
     if (signature === this.lastSignature) return;
     const database = await openDatabase();

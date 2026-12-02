@@ -166,6 +166,13 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
     return { ok: true, message: 'Insight saved locally.' };
   }
 
+  if (request.type === 'ADD_WORKSPACE_ITEM') {
+    await memory.upsertWorkspaceItem(request.item);
+    await semanticMemory.sync(await memory.exportAll());
+    void syncIfConnected().catch(() => undefined);
+    return { ok: true, workspaceItem: request.item };
+  }
+
   if (request.type === 'FEEDBACK') {
     await memory.updateInsightFeedback(request.insightId, request.feedback);
     const proposal = request.feedback === 'useful'

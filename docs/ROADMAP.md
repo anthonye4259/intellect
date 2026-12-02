@@ -21,6 +21,7 @@
 - [x] Granola-style native Mac intelligence desk with local clipboard/selection analysis and explicit source conversation.
 - [x] Mac Keychain storage for user-owned Gemini/OpenRouter keys, local Ollama routing, source redaction, citation verification, and browser-companion handoff.
 - [x] Loopback-only Mac–Chrome bridge that sends the current extracted tab to the native Mac desk with one local permission approval.
+- [x] Local next-steps inbox: turn an insight into a note or task, mark tasks done, and keep the workspace in encrypted browser sync.
 - [x] GitHub CI for TypeScript, macOS compilation, iOS project compilation, Pages, and tagged releases.
 
 ## Publisher and infrastructure work

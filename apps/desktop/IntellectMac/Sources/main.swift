@@ -302,7 +302,7 @@ private final class IntelligenceViewController: NSViewController, NSTextFieldDel
 
         let profileLabel = label("WHAT MATTERS TO YOU", size: 9, weight: .bold, color: Palette.accent)
         content.addArrangedSubview(profileLabel)
-        profileField.placeholderString = "e.g. I run a small business and care about AI and new customers."
+        profileField.placeholderString = "e.g. I’m studying biology, following new research, and working on a project about…"
         profileField.font = NSFont.systemFont(ofSize: 12)
         profileField.isBordered = true
         profileField.isBezeled = true

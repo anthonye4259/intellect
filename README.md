@@ -59,6 +59,8 @@ Until the Chrome Web Store listing is published:
 
 No Terminal, account, model download, or API key is needed. Store publication will reduce this to one click.
 
+For a copy-paste checklist, see [Install Intellect on a laptop](docs/INSTALL_LAPTOP.md).
+
 ### macOS companion
 
 1. Open `Intellect-0.9.1-macOS.dmg` from the latest release.

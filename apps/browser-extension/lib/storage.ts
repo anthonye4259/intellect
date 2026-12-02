@@ -129,6 +129,31 @@ export async function saveProviderKey(
   ]);
 }
 
+/**
+ * Move an existing provider key between session-only and browser-local storage.
+ * An empty key in the settings form means "keep the current key", so deleting
+ * a key remains an explicit action through saveProviderKey('', ...).
+ */
+export async function setProviderKeyPersistence(id: ProviderId, remember: boolean): Promise<void> {
+  const sessionKeys = await getStoredKeys(chrome.storage.session);
+  const localKeys = await getStoredKeys(chrome.storage.local);
+  const existing = sessionKeys[id] ?? localKeys[id];
+  if (!existing) return;
+
+  if (remember) {
+    localKeys[id] = existing;
+    delete sessionKeys[id];
+  } else {
+    sessionKeys[id] = existing;
+    delete localKeys[id];
+  }
+
+  await Promise.all([
+    chrome.storage.session.set({ [PROVIDER_KEYS_KEY]: sessionKeys }),
+    chrome.storage.local.set({ [PROVIDER_KEYS_KEY]: localKeys }),
+  ]);
+}
+
 export async function hasProviderKey(id: ProviderId): Promise<boolean> {
   const [session, local] = await Promise.all([
     getStoredKeys(chrome.storage.session),
