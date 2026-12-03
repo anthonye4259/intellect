@@ -480,7 +480,10 @@ export default defineBackground(() => {
 
   chrome.notifications.onClicked.addListener((notificationId) => {
     if (notificationId !== QUIET_RECAP_NOTIFICATION) return;
-    void chrome.tabs.create({ url: chrome.runtime.getURL('options.html?tab=memory') });
+    void memory.exportAll().then((snapshot) => {
+      const hasOpenWorkspace = (snapshot.workspace ?? []).some((item) => item.status === 'open');
+      return chrome.tabs.create({ url: chrome.runtime.getURL(`options.html?tab=${hasOpenWorkspace ? 'inbox' : 'memory'}`) });
+    }).catch(() => undefined);
   });
 
   chrome.contextMenus.onClicked.addListener((info, tab) => {

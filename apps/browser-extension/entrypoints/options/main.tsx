@@ -120,9 +120,18 @@ function App() {
   const [workspaceDraftTitle, setWorkspaceDraftTitle] = useState('');
   const [workspaceDraftContent, setWorkspaceDraftContent] = useState('');
   const [workspaceSaving, setWorkspaceSaving] = useState(false);
+  const [workspaceQuery, setWorkspaceQuery] = useState('');
+  const [workspaceView, setWorkspaceView] = useState<'open' | 'all' | 'done'>('open');
 
   const activeProvider = settings.providerSettings[settings.activeProvider];
   const isOnboarding = useMemo(() => !profile?.onboardingText, [profile]);
+  const visibleWorkspaceItems = useMemo(() => {
+    const query = workspaceQuery.trim().toLowerCase();
+    return workspaceItems
+      .filter((item) => workspaceView === 'all' || (workspaceView === 'done' ? item.status === 'done' : item.status === 'open'))
+      .filter((item) => !query || `${item.title} ${item.content} ${item.sourceTitle ?? ''}`.toLowerCase().includes(query))
+      .sort((left, right) => Number(left.status === 'done') - Number(right.status === 'done') || right.updatedAt.localeCompare(left.updatedAt));
+  }, [workspaceItems, workspaceQuery, workspaceView]);
 
   useEffect(() => {
     void Promise.all([memory.getProfile(), getSettings(), memory.listInsights(), memory.listRecords(), memory.listWorkspaceItems(), getDailyUsage()]).then(
@@ -696,7 +705,10 @@ function App() {
               </div>
               <div className="bottom-actions"><Button type="submit" disabled={workspaceSaving}>{workspaceSaving ? 'Saving…' : `Add ${workspaceDraftKind}`}</Button></div>
             </form>
-            {workspaceItems.length === 0 ? <Card className="empty-memory"><span>□</span><h2>No next steps yet</h2><p>Capture one above, or analyze a page and save an insight as a Note or Task.</p></Card> : <div className="workspace-list">{[...workspaceItems].sort((left, right) => Number(left.status === 'done') - Number(right.status === 'done')).map((item) => <Card className={`workspace-card ${item.status === 'done' ? 'workspace-done' : ''}`} key={item.id}><div className="workspace-card-body"><span className="workspace-kind">{item.kind === 'task' ? 'Task' : 'Note'}</span><h3>{item.title}</h3><p>{item.content}</p>{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}</div><div className="workspace-actions">{item.kind === 'task' && <Button variant={item.status === 'done' ? 'quiet' : 'secondary'} onClick={() => void setWorkspaceStatus(item.id, item.status === 'done' ? 'open' : 'done')}>{item.status === 'done' ? 'Reopen' : 'Done'}</Button>}<Button variant="danger" onClick={() => void deleteWorkspaceItem(item.id)}>Delete</Button></div></Card>)}</div>}
+            {workspaceItems.length === 0 ? <Card className="empty-memory"><span>□</span><h2>No next steps yet</h2><p>Capture one above, or analyze a page and save an insight as a Note or Task.</p></Card> : <>
+              <div className="workspace-toolbar"><input aria-label="Search next steps" value={workspaceQuery} onChange={(event) => setWorkspaceQuery(event.target.value)} placeholder="Search notes and tasks" /><div className="segmented" aria-label="Next steps filter"><button className={workspaceView === 'open' ? 'active' : ''} onClick={() => setWorkspaceView('open')}>Open ({workspaceItems.filter((item) => item.status === 'open').length})</button><button className={workspaceView === 'all' ? 'active' : ''} onClick={() => setWorkspaceView('all')}>All ({workspaceItems.length})</button><button className={workspaceView === 'done' ? 'active' : ''} onClick={() => setWorkspaceView('done')}>Done ({workspaceItems.filter((item) => item.status === 'done').length})</button></div></div>
+              {visibleWorkspaceItems.length === 0 ? <Card className="empty-memory compact-empty"><span>⌕</span><h2>No matching next steps</h2><p>Try a different search or switch the filter.</p></Card> : <div className="workspace-list">{visibleWorkspaceItems.map((item) => <Card className={`workspace-card ${item.status === 'done' ? 'workspace-done' : ''}`} key={item.id}><div className="workspace-card-body"><span className="workspace-kind">{item.kind === 'task' ? 'Task' : 'Note'}</span><h3>{item.title}</h3><p>{item.content}</p>{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}</div><div className="workspace-actions">{item.kind === 'task' && <Button variant={item.status === 'done' ? 'quiet' : 'secondary'} onClick={() => void setWorkspaceStatus(item.id, item.status === 'done' ? 'open' : 'done')}>{item.status === 'done' ? 'Reopen' : 'Done'}</Button>}<Button variant="danger" onClick={() => void deleteWorkspaceItem(item.id)}>Delete</Button></div></Card>)}</div>}
+            </>}
           </section>
         )}
 
