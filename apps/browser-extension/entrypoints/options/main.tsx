@@ -123,6 +123,8 @@ function App() {
   const [workspaceItems, setWorkspaceItems] = useState<WorkspaceItem[]>([]);
   const [usage, setUsage] = useState<DailyUsage>();
   const [actionLog, setActionLog] = useState<ActionLogEntry[]>([]);
+  const [actionQuery, setActionQuery] = useState('');
+  const [actionFilter, setActionFilter] = useState<'all' | 'completed' | 'rejected' | 'failed'>('all');
   const [onboardingText, setOnboardingText] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [rememberKey, setRememberKey] = useState(false);
@@ -177,6 +179,16 @@ function App() {
       .filter((insight) => !query || `${insight.title} ${insight.summary} ${insight.whyItMatters} ${insight.potentialEffect ?? ''} ${insight.url}`.toLowerCase().includes(query))
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   }, [insights, insightFilter, insightQuery]);
+  const actionSummary = useMemo(() => ({
+    completed: actionLog.filter((entry) => entry.status === 'completed').length,
+    rejected: actionLog.filter((entry) => entry.status === 'rejected').length,
+    failed: actionLog.filter((entry) => entry.status === 'failed').length,
+  }), [actionLog]);
+  const visibleActionLog = useMemo(() => {
+    const query = actionQuery.trim().toLowerCase();
+    return actionLog.filter((entry) => actionFilter === 'all' || entry.status === actionFilter)
+      .filter((entry) => !query || `${entry.title} ${entry.message} ${entry.tool}`.toLowerCase().includes(query));
+  }, [actionFilter, actionLog, actionQuery]);
 
   useEffect(() => {
     void Promise.all([memory.getProfile(), getSettings(), memory.listInsights(), memory.listRecords(), memory.listWorkspaceItems(), getDailyUsage()]).then(
@@ -810,8 +822,12 @@ function App() {
               <div><span>02</span><strong>Review account actions</strong><p>Email and calendar tools only open prefilled drafts after a second click.</p></div>
               <div><span>03</span><strong>No irreversible tools</strong><p>Sending, purchasing, publishing, deleting, and changing account settings are unavailable.</p></div>
             </div>
-            <div className="section-title"><div><h2>Local action history</h2><p>The latest 100 attempts are kept in this browser.</p></div></div>
-            {actionLog.length === 0 ? <Card className="empty-memory compact-empty"><span>→</span><h2>No actions yet</h2><p>Open Intellect on a webpage, choose Plan actions, then select an allowlisted action.</p></Card> : <div className="action-log">{actionLog.map((entry) => <Card key={entry.id}><div><span className="insight-date">{new Date(entry.createdAt).toLocaleString()} · {entry.risk} risk</span><h3>{entry.title}</h3><p>{entry.message}</p></div><span className={`status-pill ${entry.status === 'completed' ? 'ready' : ''}`}>{entry.status}</span></Card>)}</div>}
+            <div className="metrics action-metrics"><Card><span>Completed</span><strong>{actionSummary.completed}</strong><small>reviewed actions</small></Card><Card><span>Rejected</span><strong>{actionSummary.rejected}</strong><small>stopped before running</small></Card><Card><span>Failed</span><strong>{actionSummary.failed}</strong><small>needs attention</small></Card></div>
+            <div className="section-title"><div><h2>Local action history</h2><p>The latest 100 attempts are kept in this browser.</p></div><span className="section-count">{actionLog.length} {actionLog.length === 1 ? 'attempt' : 'attempts'}</span></div>
+            {actionLog.length === 0 ? <Card className="empty-memory compact-empty"><span>→</span><h2>No actions yet</h2><p>Open Intellect on a webpage, choose Plan actions, then select an allowlisted action.</p></Card> : <>
+              <div className="memory-toolbar"><input aria-label="Search action history" value={actionQuery} onChange={(event) => setActionQuery(event.target.value)} placeholder="Search action history" /><div className="segmented" aria-label="Action history filter"><button type="button" className={actionFilter === 'all' ? 'active' : ''} onClick={() => setActionFilter('all')}>All ({actionLog.length})</button><button type="button" className={actionFilter === 'completed' ? 'active' : ''} onClick={() => setActionFilter('completed')}>Completed ({actionSummary.completed})</button><button type="button" className={actionFilter === 'rejected' ? 'active' : ''} onClick={() => setActionFilter('rejected')}>Rejected ({actionSummary.rejected})</button><button type="button" className={actionFilter === 'failed' ? 'active' : ''} onClick={() => setActionFilter('failed')}>Failed ({actionSummary.failed})</button></div></div>
+              {visibleActionLog.length === 0 ? <Card className="empty-memory compact-empty"><span>⌕</span><h2>No matching actions</h2><p>Try a different search or status filter.</p></Card> : <div className="action-log">{visibleActionLog.map((entry) => <Card key={entry.id}><div><span className="insight-date">{new Date(entry.createdAt).toLocaleString()} · {entry.risk} risk</span><h3>{entry.title}</h3><p>{entry.message}</p></div><span className={`status-pill ${entry.status === 'completed' ? 'ready' : ''}`}>{entry.status}</span></Card>)}</div>}
+            </>}
             {actionLog.length > 0 && <div className="bottom-actions"><Button variant="quiet" onClick={() => void clearAgentHistory()}>Clear action history</Button></div>}
           </section>
         )}
