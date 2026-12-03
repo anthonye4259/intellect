@@ -1,6 +1,6 @@
 import { parseNaturalLanguageProfile, PersonalMemoryRepository, type MemoryRecord, type PersonalProfile, type SavedInsight, type WorkspaceItem } from '@intellect/personal-memory';
 import { Button, Card, LogoMark, Spinner } from '@intellect/shared-ui';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProviderId } from '@intellect/model-providers';
 import type { ActionLogEntry } from '@intellect/action-engine';
@@ -116,6 +116,10 @@ function App() {
   const [rememberSync, setRememberSync] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [browserAwarenessActive, setBrowserAwarenessActive] = useState(false);
+  const [workspaceDraftKind, setWorkspaceDraftKind] = useState<WorkspaceItem['kind']>('task');
+  const [workspaceDraftTitle, setWorkspaceDraftTitle] = useState('');
+  const [workspaceDraftContent, setWorkspaceDraftContent] = useState('');
+  const [workspaceSaving, setWorkspaceSaving] = useState(false);
 
   const activeProvider = settings.providerSettings[settings.activeProvider];
   const isOnboarding = useMemo(() => !profile?.onboardingText, [profile]);
@@ -355,6 +359,40 @@ function App() {
     await semanticMemory.sync(snapshot);
     setWorkspaceItems(snapshot.workspace ?? []);
     void syncIfConnected().catch(() => undefined);
+  };
+
+  const saveWorkspaceDraft = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const title = workspaceDraftTitle.trim();
+    if (!title) {
+      setNotice({ tone: 'error', text: 'Add a short title first.' });
+      return;
+    }
+    setWorkspaceSaving(true);
+    const now = new Date().toISOString();
+    const item: WorkspaceItem = {
+      id: `workspace:manual:${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      kind: workspaceDraftKind,
+      title,
+      content: workspaceDraftContent.trim() || title,
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    };
+    try {
+      await memory.upsertWorkspaceItem(item);
+      const snapshot = await memory.exportAll();
+      await semanticMemory.sync(snapshot);
+      setWorkspaceItems(snapshot.workspace ?? []);
+      setWorkspaceDraftTitle('');
+      setWorkspaceDraftContent('');
+      setNotice({ tone: 'success', text: `${workspaceDraftKind === 'task' ? 'Task' : 'Note'} added to your local inbox.` });
+      void syncIfConnected().catch(() => undefined);
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not save that item.' });
+    } finally {
+      setWorkspaceSaving(false);
+    }
   };
 
   const deleteWorkspaceItem = async (id: string) => {
@@ -640,7 +678,19 @@ function App() {
             <Card className="workspace-hero">
               <div className="card-heading"><div><h2>A quiet inbox for useful things</h2><p>From any insight, choose Note or Task. Nothing is sent, scheduled, or shared automatically.</p></div><span className="status-pill ready">Local</span></div>
             </Card>
-            {workspaceItems.length === 0 ? <Card className="empty-memory"><span>□</span><h2>No next steps yet</h2><p>Analyze a page, then use Note or Task on an insight to keep it here.</p></Card> : <div className="workspace-list">{[...workspaceItems].sort((left, right) => Number(left.status === 'done') - Number(right.status === 'done')).map((item) => <Card className={`workspace-card ${item.status === 'done' ? 'workspace-done' : ''}`} key={item.id}><div className="workspace-card-body"><span className="workspace-kind">{item.kind === 'task' ? 'Task' : 'Note'}</span><h3>{item.title}</h3><p>{item.content}</p>{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}</div><div className="workspace-actions">{item.kind === 'task' && <Button variant={item.status === 'done' ? 'quiet' : 'secondary'} onClick={() => void setWorkspaceStatus(item.id, item.status === 'done' ? 'open' : 'done')}>{item.status === 'done' ? 'Reopen' : 'Done'}</Button>}<Button variant="danger" onClick={() => void deleteWorkspaceItem(item.id)}>Delete</Button></div></Card>)}</div>}
+            <form className="ui-card workspace-capture" onSubmit={(event) => void saveWorkspaceDraft(event)}>
+              <div className="card-heading"><div><h2>Capture something now</h2><p>Add a thought or next step without leaving the inbox.</p></div></div>
+              <div className="segmented workspace-kind-toggle" role="group" aria-label="Capture type">
+                <button type="button" className={workspaceDraftKind === 'task' ? 'active' : ''} onClick={() => setWorkspaceDraftKind('task')}>Task</button>
+                <button type="button" className={workspaceDraftKind === 'note' ? 'active' : ''} onClick={() => setWorkspaceDraftKind('note')}>Note</button>
+              </div>
+              <div className="form-grid compact">
+                <Field label="Title"><input value={workspaceDraftTitle} onChange={(event) => setWorkspaceDraftTitle(event.target.value)} placeholder={workspaceDraftKind === 'task' ? 'Follow up on this idea' : 'A useful thought'} maxLength={240} /></Field>
+                <Field label="Details" hint="Optional"><textarea rows={2} value={workspaceDraftContent} onChange={(event) => setWorkspaceDraftContent(event.target.value)} placeholder="Add context or the next action" maxLength={4000} /></Field>
+              </div>
+              <div className="bottom-actions"><Button type="submit" disabled={workspaceSaving}>{workspaceSaving ? 'Saving…' : `Add ${workspaceDraftKind}`}</Button></div>
+            </form>
+            {workspaceItems.length === 0 ? <Card className="empty-memory"><span>□</span><h2>No next steps yet</h2><p>Capture one above, or analyze a page and save an insight as a Note or Task.</p></Card> : <div className="workspace-list">{[...workspaceItems].sort((left, right) => Number(left.status === 'done') - Number(right.status === 'done')).map((item) => <Card className={`workspace-card ${item.status === 'done' ? 'workspace-done' : ''}`} key={item.id}><div className="workspace-card-body"><span className="workspace-kind">{item.kind === 'task' ? 'Task' : 'Note'}</span><h3>{item.title}</h3><p>{item.content}</p>{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}</div><div className="workspace-actions">{item.kind === 'task' && <Button variant={item.status === 'done' ? 'quiet' : 'secondary'} onClick={() => void setWorkspaceStatus(item.id, item.status === 'done' ? 'open' : 'done')}>{item.status === 'done' ? 'Reopen' : 'Done'}</Button>}<Button variant="danger" onClick={() => void deleteWorkspaceItem(item.id)}>Delete</Button></div></Card>)}</div>}
           </section>
         )}
 

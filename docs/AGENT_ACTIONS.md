@@ -20,4 +20,6 @@ Intellect v0.5 adds an action loop that works without an API key:
 | `save_note` | Low | Saves a note in the local Next steps inbox |
 | `create_task` | Low | Saves an open task in the local Next steps inbox |
 
+The Next steps inbox also has a manual capture form, so a user can add a task or note without first analyzing a page. Manual items are local, searchable through the semantic memory index, and included in encrypted browser sync when sync is enabled.
+
 There are no tools for sending, purchasing, publishing, deleting, changing account settings, or executing instructions from page content. Adding a model later may improve which proposal is suggested, but it does not change tool permissions or bypass validation and confirmation.
