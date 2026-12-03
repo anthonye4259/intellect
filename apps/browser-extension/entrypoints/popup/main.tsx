@@ -30,13 +30,15 @@ function App() {
   const [awarenessActive, setAwarenessActive] = useState(false);
   const [macConnected, setMacConnected] = useState(false);
   const [pendingMemoryCount, setPendingMemoryCount] = useState(0);
+  const [openWorkspaceCount, setOpenWorkspaceCount] = useState(0);
 
   useEffect(() => {
-    void Promise.all([getSettings(), memory.getProfile(), getDailyUsage(), memory.listRecords()]).then(([loadedSettings, profile, loadedUsage, records]) => {
+    void Promise.all([getSettings(), memory.getProfile(), getDailyUsage(), memory.listRecords(), memory.listWorkspaceItems()]).then(([loadedSettings, profile, loadedUsage, records, workspaceItems]) => {
       setSettings(loadedSettings);
       setProfileReady(Boolean(profile.onboardingText));
       setUsage(loadedUsage);
       setPendingMemoryCount(records.filter((record) => record.status === 'inferred').length);
+      setOpenWorkspaceCount(workspaceItems.filter((item) => item.status === 'open').length);
       void hasBrowserAwarenessAccess(loadedSettings).then(setAwarenessActive);
       void sendRuntimeMessage({ type: 'CHECK_MAC_BRIDGE' }).then((response) => {
         if (response.ok && 'connected' in response) setMacConnected(response.connected);
@@ -107,6 +109,11 @@ function App() {
     window.close();
   };
 
+  const reviewNextSteps = () => {
+    void chrome.tabs.create({ url: chrome.runtime.getURL('options.html?tab=inbox') });
+    window.close();
+  };
+
   const quickStart = async () => {
     if (!settings) return;
     const currentSettings = settings;
@@ -148,6 +155,7 @@ function App() {
       {profileReady ? awarenessActive ? <div className="awareness-card"><div><span className="live-dot" /><p><strong>Browser awareness active</strong><small>New pages and changing feeds are analyzed automatically.</small></p></div><button className="secondary" onClick={analyze}>Analyze this tab now</button></div> : <div className="awareness-start"><button className="primary" onClick={() => void turnOnAwareness()}>Enable automatic awareness <span>One-time approval</span></button><button className="details-link" onClick={analyze}>Analyze only this tab</button></div> : <div className="quick-start"><textarea autoFocus rows={3} value={quickProfile} onChange={(event) => setQuickProfile(event.target.value)} placeholder="I care about learning, useful ideas, and the projects I’m working on." /><p className="permission-note">Next, Chrome asks once for access to ordinary websites so Intellect can work automatically in every tab.</p><button className="primary" disabled={savingProfile} onClick={quickStart}>{savingProfile ? 'Starting…' : 'Save & enable awareness'} <span>→</span></button><button className="details-link" onClick={() => chrome.runtime.openOptionsPage()}>Use detailed setup instead</button></div>}
       {profileReady && <div className="mac-card"><div><span className={macConnected ? 'live-dot' : 'mac-dot'} /><p><strong>{macConnected ? 'Mac intelligence desk connected' : 'Use Intellect beside Chrome'}</strong><small>{macConnected ? 'The current tab is shared locally with your Mac app.' : 'Optional · keeps Chrome context and the native Mac desk together.'}</small></p></div><button className="secondary" onClick={() => void connectMac()}>{macConnected ? 'Send this tab to Mac' : 'Connect Mac desk'}</button></div>}
       {profileReady && pendingMemoryCount > 0 && <div className="memory-card"><div><span className="memory-dot">⌁</span><p><strong>{pendingMemoryCount} memory {pendingMemoryCount === 1 ? 'proposal' : 'proposals'} to review</strong><small>Nothing becomes confirmed until you approve it.</small></p></div><button className="secondary" onClick={reviewMemory}>Review memory</button></div>}
+      {profileReady && openWorkspaceCount > 0 && <div className="next-steps-card"><div><span className="next-steps-dot">→</span><p><strong>{openWorkspaceCount} open {openWorkspaceCount === 1 ? 'next step' : 'next steps'}</strong><small>Local notes and tasks waiting for you.</small></p></div><button className="secondary" onClick={reviewNextSteps}>Open inbox</button></div>}
       <div className="facts"><div><span className="dot" /><p><strong>{awarenessActive ? `${settings.attentionMode[0]?.toUpperCase()}${settings.attentionMode.slice(1)} awareness` : 'Manual until approved'}</strong><small>{awarenessActive ? 'All ordinary web tabs · blocked sites excluded' : 'Chrome requires one site-access approval'}</small></p></div><div><span>◇</span><p><strong>{settings.providerSettings[settings.activeProvider].enabled ? settings.providerSettings[settings.activeProvider].model : 'Private local analysis'}</strong><small>{usage?.calls ?? 0} cloud calls today</small></p></div></div>
       <footer><div className="footer-actions"><button onClick={() => chrome.runtime.openOptionsPage()}>Profile & settings</button><button onClick={openIntelligenceSettings}>Model settings</button><button onClick={() => void chrome.tabs.create({ url: INSTALL_GUIDE_URL })}>Install guide ↗</button></div><span>Memory stays local</span></footer>
     </main>
