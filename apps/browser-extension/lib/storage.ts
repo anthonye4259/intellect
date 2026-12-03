@@ -17,6 +17,8 @@ export interface AppSettings {
   autoAnalyze: boolean;
   passiveHighlights: boolean;
   desktopBridgeEnabled: boolean;
+  recapNotificationsEnabled: boolean;
+  recapCadence: 'daily' | 'weekly';
   attentionMode: 'quiet' | 'assist' | 'focus';
   activeProvider: ProviderId;
   providerSettings: Record<ProviderId, ProviderSettings>;
@@ -33,7 +35,7 @@ export interface DailyUsage {
   outputTokens: number;
 }
 
-const SETTINGS_KEY = 'intellect.settings.v1';
+export const SETTINGS_KEY = 'intellect.settings.v1';
 const PROVIDER_KEYS_KEY = 'intellect.provider-keys.v1';
 const DAILY_USAGE_KEY = 'intellect.usage.v1';
 const CACHE_KEY = 'intellect.analysis-cache.v1';
@@ -46,6 +48,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoAnalyze: false,
   passiveHighlights: true,
   desktopBridgeEnabled: false,
+  recapNotificationsEnabled: false,
+  recapCadence: 'daily',
   attentionMode: 'assist',
   activeProvider: 'ollama',
   providerSettings: structuredClone(DEFAULT_PROVIDERS),

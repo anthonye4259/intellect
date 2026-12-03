@@ -20,6 +20,8 @@ Manual mode uses `activeTab`, which grants temporary access only after the user 
 
 Browser Awareness covers ordinary HTTP(S) tabs, including inactive loaded tabs, after one explicit Chrome permission approval. Chrome may suspend or discard inactive tabs; those tabs are analyzed after Chrome reloads them. Protected `chrome://` pages, the Chrome Web Store, extension pages, inaccessible embedded frames, canvas pixels, and DRM video remain unreadable.
 
+The optional local quiet recap uses Chrome's `alarms` and `notifications` permissions. It reports counts of explicitly saved insights and open local notes/tasks; it does not include page titles, quotes, URLs, or model-generated text in the notification. Recaps are off by default and can be set to daily or weekly in Intelligence settings.
+
 ## Sync credentials and hosting
 
 The server cannot decrypt data, but a pairing link contains both bearer token and decryption secret. Anyone who obtains it can read and overwrite the encrypted vault. Chrome stores it in session storage by default; background sync after restart requires explicit browser-local persistence. The phone PWA necessarily stores its pairing credentials inside that web app’s local browser storage.

@@ -21,6 +21,7 @@ export default defineConfig({
     version: '0.9.1',
     minimum_chrome_version: '120',
     permissions: ['storage', 'contextMenus', 'activeTab', 'scripting'],
+    optional_permissions: ['alarms', 'notifications'],
     optional_host_permissions: ['http://*/*', 'https://*/*'],
     icons: {
       16: 'icons/icon-16.png',

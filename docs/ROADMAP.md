@@ -39,7 +39,7 @@
 - [ ] Add signed OAuth connectors one at a time, with granular scopes, previews, revocation, and per-tool evaluation before any direct account mutation is considered.
 - [ ] Reuse the browser extension as a packaged Safari Web Extension after signed iOS/macOS containers are available.
 - [ ] Add encrypted sync to the native Mac and native iOS clients; the Mac–Chrome bridge is local context handoff, while browser and PWA sync remain the current interoperable memory pair.
-- [ ] Add a user-controlled daily/weekly Quiet recap with local notifications.
+- [x] Add a user-controlled daily/weekly Quiet recap with local notifications.
 - [ ] Add richer clustering across repeated saved signals without silently confirming memory.
 - [ ] Add Edge and Firefox release packaging.
 - [ ] Add Android native share/OCR client only if the PWA share flow proves insufficient.

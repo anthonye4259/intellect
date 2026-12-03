@@ -34,11 +34,51 @@ import {
   recordActionLog,
   recordUsage,
   saveSettings,
+  SETTINGS_KEY,
   setCachedAnalysis,
 } from '../lib/storage';
 
 const memory = new PersonalMemoryRepository(new ChromeStorageStore());
 const semanticMemory = new IndexedDbVectorMemory();
+const QUIET_RECAP_ALARM = 'intellect-quiet-recap';
+const QUIET_RECAP_NOTIFICATION = 'intellect-quiet-recap-notification';
+const RECAP_PERMISSIONS: chrome.permissions.Permissions = { permissions: ['alarms', 'notifications'] };
+
+async function hasQuietRecapPermission(): Promise<boolean> {
+  return chrome.permissions.contains(RECAP_PERMISSIONS);
+}
+
+async function scheduleQuietRecap(): Promise<void> {
+  await chrome.alarms.clear(QUIET_RECAP_ALARM).catch(() => false);
+  const settings = await getSettings();
+  if (!settings.recapNotificationsEnabled || !(await hasQuietRecapPermission())) return;
+  const periodInMinutes = settings.recapCadence === 'weekly' ? 7 * 24 * 60 : 24 * 60;
+  await chrome.alarms.create(QUIET_RECAP_ALARM, { delayInMinutes: periodInMinutes, periodInMinutes });
+}
+
+async function showQuietRecap(): Promise<void> {
+  const settings = await getSettings();
+  if (!settings.recapNotificationsEnabled || !(await hasQuietRecapPermission())) return;
+  const snapshot = await memory.exportAll();
+  const windowMs = settings.recapCadence === 'weekly' ? 7 * 24 * 60 * 60 * 1_000 : 24 * 60 * 60 * 1_000;
+  const since = Date.now() - windowMs;
+  const recentInsights = snapshot.insights.filter((insight) => Date.parse(insight.createdAt) >= since).length;
+  const openTasks = (snapshot.workspace ?? []).filter((item) => item.kind === 'task' && item.status === 'open').length;
+  const openNotes = (snapshot.workspace ?? []).filter((item) => item.kind === 'note' && item.status === 'open').length;
+  const parts = [
+    recentInsights ? `${recentInsights} saved signal${recentInsights === 1 ? '' : 's'}` : '',
+    openTasks ? `${openTasks} open task${openTasks === 1 ? '' : 's'}` : '',
+    openNotes ? `${openNotes} open note${openNotes === 1 ? '' : 's'}` : '',
+  ].filter(Boolean);
+  if (parts.length === 0) return;
+  await chrome.notifications.create(QUIET_RECAP_NOTIFICATION, {
+    type: 'basic',
+    iconUrl: chrome.runtime.getURL('icons/icon-128.png'),
+    title: 'Your Intellect recap',
+    message: parts.join(' · '),
+    priority: 0,
+  });
+}
 
 function profileHasContext(profile: PersonalProfile): boolean {
   return Boolean(
@@ -401,6 +441,7 @@ export default defineBackground(() => {
         await activateExistingWebTabs(settings);
       })
       .catch(() => undefined);
+    void scheduleQuietRecap().catch(() => undefined);
   });
 
   chrome.runtime.onStartup.addListener(() => {
@@ -411,6 +452,7 @@ export default defineBackground(() => {
       })
       .catch(() => undefined);
     void syncIfConnected().catch(() => undefined);
+    void scheduleQuietRecap().catch(() => undefined);
   });
 
   chrome.permissions.onAdded.addListener(() => {
@@ -420,10 +462,25 @@ export default defineBackground(() => {
         await activateExistingWebTabs(settings);
       })
       .catch(() => undefined);
+    void scheduleQuietRecap().catch(() => undefined);
   });
 
   chrome.permissions.onRemoved.addListener(() => {
     void getSettings().then(syncPassiveContentRegistration).catch(() => undefined);
+    void scheduleQuietRecap().catch(() => undefined);
+  });
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === 'local' && changes[SETTINGS_KEY]) void scheduleQuietRecap().catch(() => undefined);
+  });
+
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === QUIET_RECAP_ALARM) void showQuietRecap().catch(() => undefined);
+  });
+
+  chrome.notifications.onClicked.addListener((notificationId) => {
+    if (notificationId !== QUIET_RECAP_NOTIFICATION) return;
+    void chrome.tabs.create({ url: chrome.runtime.getURL('options.html?tab=memory') });
   });
 
   chrome.contextMenus.onClicked.addListener((info, tab) => {

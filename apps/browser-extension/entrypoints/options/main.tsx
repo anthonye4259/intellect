@@ -230,7 +230,11 @@ function App() {
       },
     };
     const permissionGranted = await requestRequiredOrigins(next);
-    await saveSettings(next);
+    const recapPermissionGranted = next.recapNotificationsEnabled
+      ? await chrome.permissions.request({ permissions: ['alarms', 'notifications'] })
+      : true;
+    const settingsToSave = recapPermissionGranted ? next : { ...next, recapNotificationsEnabled: false };
+    await saveSettings(settingsToSave);
     if (settings.activeProvider !== 'ollama') {
       if (apiKey.trim()) {
         await saveProviderKey(settings.activeProvider, apiKey, rememberKey);
@@ -246,9 +250,9 @@ function App() {
     setSettings(saved);
     void syncIfConnected().catch(() => undefined);
     setNotice(
-      permissionGranted
+      permissionGranted && recapPermissionGranted
         ? { tone: 'success', text: 'Intelligence settings and site access saved.' }
-        : { tone: 'error', text: 'Settings saved, but Chrome did not grant the requested site or provider access.' },
+        : { tone: 'error', text: 'Settings saved, but Chrome did not grant one of the requested permissions.' },
     );
   };
 
@@ -605,6 +609,8 @@ function App() {
                 ))}
               </div>
               <p className="field-hint">Quiet keeps the page clean, Assist shows at most two subtle markers, and Focus can show up to four.</p>
+              <Toggle checked={settings.recapNotificationsEnabled} onChange={(recapNotificationsEnabled) => setSettings((current) => ({ ...current, recapNotificationsEnabled }))} label="Local quiet recap" description="Optionally show a private count of saved signals and open next steps once a day or week." />
+              {settings.recapNotificationsEnabled && <div className="segmented recap-cadence" aria-label="Recap cadence"><button className={settings.recapCadence === 'daily' ? 'active' : ''} onClick={() => setSettings((current) => ({ ...current, recapCadence: 'daily' }))}>Daily</button><button className={settings.recapCadence === 'weekly' ? 'active' : ''} onClick={() => setSettings((current) => ({ ...current, recapCadence: 'weekly' }))}>Weekly</button></div>}
               <div className="range-field"><label>Relevance threshold <strong>{settings.relevanceThreshold}</strong></label><input type="range" min="10" max="70" value={settings.relevanceThreshold} onChange={(event) => setSettings((current) => ({ ...current, relevanceThreshold: Number(event.target.value) }))} /><small>Higher means fewer interruptions and model calls.</small></div>
               <div className="form-grid compact"><Field label="Maximum cloud calls per day"><input type="number" min="1" max="500" value={settings.maxModelCallsPerDay} onChange={(event) => setSettings((current) => ({ ...current, maxModelCallsPerDay: Number(event.target.value) }))} /></Field><Field label="Maximum source characters"><input type="number" min="2000" max="50000" step="1000" value={settings.maxSourceCharacters} onChange={(event) => setSettings((current) => ({ ...current, maxSourceCharacters: Number(event.target.value) }))} /></Field></div>
               {usage && <div className="usage-line"><span>Today</span><strong>{usage.calls} cloud calls</strong><span>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</span></div>}
