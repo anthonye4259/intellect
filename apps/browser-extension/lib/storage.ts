@@ -59,6 +59,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   siteAccess: structuredClone(DEFAULT_SITE_ACCESS_POLICY),
 };
 
+function boundedNumber(value: unknown, fallback: number, minimum: number, maximum: number): number {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(numeric) ? Math.min(maximum, Math.max(minimum, numeric)) : fallback;
+}
+
 export class ChromeStorageStore implements KeyValueStore {
   async get<T>(key: string): Promise<T | undefined> {
     const result = await chrome.storage.local.get(key);
@@ -87,6 +92,9 @@ function mergeSettings(stored?: Partial<AppSettings>): AppSettings {
       gemini: { ...DEFAULT_PROVIDERS.gemini, ...storedProviders.gemini },
       openrouter: { ...DEFAULT_PROVIDERS.openrouter, ...storedProviders.openrouter },
     },
+    relevanceThreshold: boundedNumber(stored?.relevanceThreshold, DEFAULT_SETTINGS.relevanceThreshold, 10, 70),
+    maxModelCallsPerDay: boundedNumber(stored?.maxModelCallsPerDay, DEFAULT_SETTINGS.maxModelCallsPerDay, 1, 500),
+    maxSourceCharacters: boundedNumber(stored?.maxSourceCharacters, DEFAULT_SETTINGS.maxSourceCharacters, 2_000, 50_000),
     siteAccess: { ...DEFAULT_SITE_ACCESS_POLICY, ...stored?.siteAccess },
   };
 }

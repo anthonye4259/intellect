@@ -127,6 +127,8 @@ function App() {
   const [apiKey, setApiKey] = useState('');
   const [rememberKey, setRememberKey] = useState(false);
   const [keyConfigured, setKeyConfigured] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [intelligenceSaving, setIntelligenceSaving] = useState(false);
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error' | 'neutral'; text: string }>();
   const [syncConfiguration, setSyncConfiguration] = useState<SyncConfiguration>();
@@ -215,14 +217,21 @@ function App() {
   };
 
   const saveProfile = async () => {
-    if (!profile) return;
-    await memory.saveProfile({ ...profile, onboardingText });
-    await clearAnalysisCache();
-    const snapshot = await memory.exportAll();
-    await semanticMemory.sync(snapshot);
-    setProfile(snapshot.profile);
-    void syncIfConnected().catch(() => undefined);
-    setNotice({ tone: 'success', text: 'Profile saved locally. Future analysis will use these confirmed details.' });
+    if (!profile || profileSaving) return;
+    setProfileSaving(true);
+    try {
+      await memory.saveProfile({ ...profile, onboardingText });
+      await clearAnalysisCache();
+      const snapshot = await memory.exportAll();
+      await semanticMemory.sync(snapshot);
+      setProfile(snapshot.profile);
+      void syncIfConnected().catch(() => undefined);
+      setNotice({ tone: 'success', text: 'Profile saved locally. Future analysis will use these confirmed details.' });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not save your profile.' });
+    } finally {
+      setProfileSaving(false);
+    }
   };
 
   const updateProvider = (patch: Partial<typeof activeProvider>) => {
@@ -257,42 +266,70 @@ function App() {
     });
   };
 
-  const saveIntelligence = async () => {
+  const saveIntelligence = async (): Promise<boolean> => {
+    if (intelligenceSaving) return false;
+    const model = activeProvider.model.trim();
+    const baseUrl = activeProvider.baseUrl.trim();
+    if (!model) {
+      setNotice({ tone: 'error', text: 'Add a model name before saving provider settings.' });
+      return false;
+    }
+    try {
+      new URL(baseUrl);
+    } catch {
+      setNotice({ tone: 'error', text: 'Use a complete provider URL, including https:// or http://.' });
+      return false;
+    }
+    setIntelligenceSaving(true);
+    const bounded = (value: number, minimum: number, maximum: number, fallback: number) => Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback;
     const next = {
       ...settings,
+      relevanceThreshold: bounded(settings.relevanceThreshold, 10, 70, DEFAULT_SETTINGS.relevanceThreshold),
+      maxModelCallsPerDay: bounded(settings.maxModelCallsPerDay, 1, 500, DEFAULT_SETTINGS.maxModelCallsPerDay),
+      maxSourceCharacters: bounded(settings.maxSourceCharacters, 2_000, 50_000, DEFAULT_SETTINGS.maxSourceCharacters),
       providerSettings: {
         ...settings.providerSettings,
         [settings.activeProvider]: {
           ...activeProvider,
+          model,
+          baseUrl,
           rememberKey,
         },
       },
     };
-    const permissionGranted = await requestRequiredOrigins(next);
-    const recapPermissionGranted = next.recapNotificationsEnabled
-      ? await chrome.permissions.request({ permissions: ['alarms', 'notifications'] })
-      : true;
-    const settingsToSave = recapPermissionGranted ? next : { ...next, recapNotificationsEnabled: false };
-    await saveSettings(settingsToSave);
-    if (settings.activeProvider !== 'ollama') {
-      if (apiKey.trim()) {
-        await saveProviderKey(settings.activeProvider, apiKey, rememberKey);
-        setApiKey('');
-        setKeyConfigured(true);
-      } else {
-        await setProviderKeyPersistence(settings.activeProvider, rememberKey);
+    try {
+      const permissionGranted = await requestRequiredOrigins(next);
+      const recapPermissionGranted = next.recapNotificationsEnabled
+        ? await chrome.permissions.request({ permissions: ['alarms', 'notifications'] })
+        : true;
+      const settingsToSave = recapPermissionGranted ? next : { ...next, recapNotificationsEnabled: false };
+      await saveSettings(settingsToSave);
+      if (settings.activeProvider !== 'ollama') {
+        if (apiKey.trim()) {
+          await saveProviderKey(settings.activeProvider, apiKey, rememberKey);
+          setApiKey('');
+          setKeyConfigured(true);
+        } else {
+          await setProviderKeyPersistence(settings.activeProvider, rememberKey);
+        }
       }
+      await clearAnalysisCache();
+      const saved = await getSettings();
+      await syncPassiveContentRegistration(saved);
+      setSettings(saved);
+      void syncIfConnected().catch(() => undefined);
+      setNotice(
+        permissionGranted && recapPermissionGranted
+          ? { tone: 'success', text: 'Intelligence settings and site access saved.' }
+          : { tone: 'error', text: 'Settings saved, but Chrome did not grant one of the requested permissions.' },
+      );
+      return true;
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not save intelligence settings.' });
+      return false;
+    } finally {
+      setIntelligenceSaving(false);
     }
-    await clearAnalysisCache();
-    const saved = await getSettings();
-    await syncPassiveContentRegistration(saved);
-    setSettings(saved);
-    void syncIfConnected().catch(() => undefined);
-    setNotice(
-      permissionGranted && recapPermissionGranted
-        ? { tone: 'success', text: 'Intelligence settings and site access saved.' }
-        : { tone: 'error', text: 'Settings saved, but Chrome did not grant one of the requested permissions.' },
-    );
   };
 
   const forgetProviderKey = async () => {
@@ -319,7 +356,7 @@ function App() {
   };
 
   const testProvider = async () => {
-    await saveIntelligence();
+    if (!(await saveIntelligence())) return;
     setNotice({ tone: 'neutral', text: 'Checking the provider…' });
     const response = await sendRuntimeMessage({ type: 'TEST_PROVIDER', providerId: settings.activeProvider });
     setNotice(
@@ -662,7 +699,7 @@ function App() {
 
         {tab === 'profile' && (
           <section>
-            <div className="page-heading"><div><p className="eyebrow">Your perspective</p><h1>{isOnboarding ? 'Teach it what matters to you.' : 'Your personal profile'}</h1><p>Only information you review and save becomes confirmed memory.</p></div><Button onClick={saveProfile}>Save profile</Button></div>
+            <div className="page-heading"><div><p className="eyebrow">Your perspective</p><h1>{isOnboarding ? 'Teach it what matters to you.' : 'Your personal profile'}</h1><p>Only information you review and save becomes confirmed memory.</p></div><Button disabled={profileSaving} onClick={saveProfile}>{profileSaving ? 'Saving…' : 'Save profile'}</Button></div>
             <Card className="onboarding-card">
               <div className="step-number">01</div><div><h2>Start in your own words</h2><p>Describe your work, interests, goals, current projects, and how you prefer information explained.</p></div>
               <textarea className="natural-input" rows={7} value={onboardingText} onChange={(event) => setOnboardingText(event.target.value)} placeholder="I’m studying biology, following new research, and working on a project about…" />
@@ -685,13 +722,13 @@ function App() {
               <ListField label="Information preferences" value={profile.informationPreferences} onChange={(value) => updateProfile('informationPreferences', value)} />
               <ListField label="Communication preferences" value={profile.communicationPreferences} onChange={(value) => updateProfile('communicationPreferences', value)} />
             </div>
-            <div className="bottom-actions"><Button onClick={saveProfile}>Save confirmed profile</Button></div>
+            <div className="bottom-actions"><Button disabled={profileSaving} onClick={saveProfile}>{profileSaving ? 'Saving…' : 'Save confirmed profile'}</Button></div>
           </section>
         )}
 
         {tab === 'intelligence' && (
           <section>
-            <div className="page-heading"><div><p className="eyebrow">Model routing</p><h1>Works instantly. Deeper AI is optional.</h1><p>Private relevance analysis runs with no account, key, Terminal command, or model download.</p></div><Button onClick={saveIntelligence}>Save settings</Button></div>
+            <div className="page-heading"><div><p className="eyebrow">Model routing</p><h1>Works instantly. Deeper AI is optional.</h1><p>Private relevance analysis runs with no account, key, Terminal command, or model download.</p></div><Button disabled={intelligenceSaving} onClick={saveIntelligence}>{intelligenceSaving ? 'Saving…' : 'Save settings'}</Button></div>
             <Card className="instant-card">
               <div className="card-heading"><div><h2>Instant local analysis</h2><p>This is always available and is the default first-run experience.</p></div><span className="status-pill ready">Ready</span></div>
               <p>Intellect extracts the page, compares it with your profile, finds the strongest connections, and grounds every highlight in exact page text—all inside Chrome.</p>
@@ -700,7 +737,7 @@ function App() {
               <div className="card-heading"><div><h2>Turn on free conversation</h2><p>Choose who supplies the model. Every user connects their own free access, so Intellect never carries a shared inference bill.</p></div><span className={`status-pill ${activeProvider.enabled && (settings.activeProvider === 'ollama' || keyConfigured) ? 'ready' : ''}`}>{activeProvider.enabled && (settings.activeProvider === 'ollama' || keyConfigured) ? 'Connected' : 'Choose one'}</span></div>
               <div className="provider-grid">
                 {FREE_CHAT_OPTIONS.map((option) => (
-                  <button key={option.id} className={`provider-card ${settings.activeProvider === option.id ? 'selected' : ''}`} onClick={() => selectFreeChatProvider(option.id)}>
+                  <button key={option.id} disabled={intelligenceSaving} className={`provider-card ${settings.activeProvider === option.id ? 'selected' : ''}`} onClick={() => selectFreeChatProvider(option.id)}>
                     <span className="provider-icon">{option.id === 'ollama' ? '⌂' : '◇'}</span><strong>{option.title}</strong><small>{option.description}</small>
                   </button>
                 ))}
@@ -709,7 +746,7 @@ function App() {
             </Card>
             <div className="provider-grid">
               {(Object.keys(PROVIDER_LABELS) as ProviderId[]).map((id) => (
-                <button key={id} className={`provider-card ${settings.activeProvider === id ? 'selected' : ''}`} onClick={() => setSettings((current) => ({ ...current, activeProvider: id }))}>
+                <button key={id} disabled={intelligenceSaving} className={`provider-card ${settings.activeProvider === id ? 'selected' : ''}`} onClick={() => setSettings((current) => ({ ...current, activeProvider: id }))}>
                   <span className="provider-icon">{id === 'ollama' ? '⌂' : '◇'}</span><strong>{PROVIDER_LABELS[id]}</strong><small>{id === 'ollama' ? 'Free · private · on-device' : id === 'gemini' ? 'Free tier · user-owned key' : id === 'openrouter' ? 'Free routes · user-owned key' : 'Optional · bring your own key'}</small>
                 </button>
               ))}
@@ -727,7 +764,7 @@ function App() {
                 <Toggle checked={rememberKey} onChange={setRememberKey} label="Remember this key" description="Opt in to browser-local persistence. Leave off to forget it when Chrome closes." />
               </>}
               <Toggle checked={activeProvider.enabled} onChange={(enabled) => updateProvider({ enabled })} label="Use this provider for chat and deeper analysis" description="When off, Intellect uses deterministic local relevance only." />
-              <div className="card-footer"><span>Automatic analysis sends content only after local relevance passes. Chat sends page context when you ask.</span><div className="heading-actions">{settings.activeProvider !== 'ollama' && keyConfigured && <Button variant="secondary" onClick={() => void forgetProviderKey()}>Forget key</Button>}<Button variant="secondary" onClick={testProvider}>Test connection</Button></div></div>
+              <div className="card-footer"><span>Automatic analysis sends content only after local relevance passes. Chat sends page context when you ask.</span><div className="heading-actions">{settings.activeProvider !== 'ollama' && keyConfigured && <Button variant="secondary" disabled={intelligenceSaving} onClick={() => void forgetProviderKey()}>Forget key</Button>}<Button variant="secondary" disabled={intelligenceSaving} onClick={testProvider}>{intelligenceSaving ? 'Saving…' : 'Test connection'}</Button></div></div>
             </Card>
             <Card>
               <h2>Attention and cost controls</h2>
@@ -768,7 +805,7 @@ function App() {
 
         {tab === 'privacy' && (
           <section>
-            <div className="page-heading"><div><p className="eyebrow">Boundaries</p><h1>You decide where it can look.</h1><p>Private browsing is disabled, and blocked sites are never analyzed.</p></div><Button onClick={saveIntelligence}>Save settings</Button></div>
+            <div className="page-heading"><div><p className="eyebrow">Boundaries</p><h1>You decide where it can look.</h1><p>Private browsing is disabled, and blocked sites are never analyzed.</p></div><Button disabled={intelligenceSaving} onClick={saveIntelligence}>{intelligenceSaving ? 'Saving…' : 'Save settings'}</Button></div>
             <Card className="awareness-settings-card">
               <div className="card-heading"><div><h2>Automatic browser awareness</h2><p>One approval lets Intellect locally filter new pages and changing feeds across ordinary Chrome tabs.</p></div><span className={`status-pill ${browserAwarenessActive ? 'ready' : ''}`}>{browserAwarenessActive ? 'Active' : 'Off'}</span></div>
               <div className="card-footer"><span>Chrome still blocks internal pages, the Web Store, and any host you exclude below.</span><Button onClick={() => void enableEveryTab()}>Enable for every tab</Button></div>

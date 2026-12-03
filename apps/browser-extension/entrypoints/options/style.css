@@ -56,6 +56,7 @@ textarea::placeholder, input::placeholder { color: #aaa197; }.natural-input { mi
 .provider-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; margin-bottom: 18px; }
 .provider-card { border: 1px solid var(--line); border-radius: 14px; background: var(--card); min-height: 112px; cursor: pointer; text-align: left; padding: 13px; color: var(--ink); }
 .provider-card:hover { border-color: rgba(155,104,52,.42); }.provider-card.selected { border: 2px solid #9d6d3b; padding: 12px; background: #f9f3ea; }
+.provider-card:disabled { cursor: not-allowed; opacity: .6; }.provider-card:disabled:hover { border-color: var(--line); }
 .provider-card strong, .provider-card small { display: block; }.provider-card strong { font-size: 11px; margin-top: 9px; }.provider-card small { color: var(--muted); font-size: 9px; margin-top: 3px; }
 .provider-icon { width: 27px; height: 27px; display: grid; place-items: center; border-radius: 8px; background: #eee8de; color: #7f5935; }
 .card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }.card-heading p { color: var(--muted); margin: 0; font-size: 12px; }
