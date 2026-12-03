@@ -85,6 +85,25 @@ function ListField({ label, hint, value, onChange }: { label: string; hint?: str
   );
 }
 
+function workspaceItemFromInsight(insight: SavedInsight, kind: WorkspaceItem['kind']): WorkspaceItem {
+  const now = new Date().toISOString();
+  const isTask = kind === 'task';
+  const title = isTask ? insight.title.startsWith('Review:') ? insight.title : `Review: ${insight.title}` : insight.title;
+  const content = isTask
+    ? `${insight.whyItMatters}${insight.potentialEffect ? `\n\nPotential effect: ${insight.potentialEffect}` : ''}`
+    : `${insight.summary}\n\nWhy it matters: ${insight.whyItMatters}`;
+  return {
+    id: `workspace-${kind}-${insight.id}`,
+    kind,
+    title: title.slice(0, 240),
+    content: content.slice(0, 4_000),
+    status: 'open',
+    sourceUrl: insight.url,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 function Toggle({ checked, onChange, label, description }: { checked: boolean; onChange: (value: boolean) => void; label: string; description: string }) {
   return (
     <label className="toggle-row">
@@ -125,6 +144,7 @@ function App() {
   const [workspaceEditContent, setWorkspaceEditContent] = useState('');
   const [workspaceEditSaving, setWorkspaceEditSaving] = useState(false);
   const [workspaceBusyId, setWorkspaceBusyId] = useState<string>();
+  const [insightActionId, setInsightActionId] = useState<string>();
   const [workspaceQuery, setWorkspaceQuery] = useState('');
   const [workspaceView, setWorkspaceView] = useState<'open' | 'all' | 'done'>('open');
 
@@ -374,6 +394,30 @@ function App() {
     await clearAnalysisCache();
     setInsights(snapshot.insights);
     void syncIfConnected().catch(() => undefined);
+  };
+
+  const saveInsightToWorkspace = async (insight: SavedInsight, kind: WorkspaceItem['kind']) => {
+    const actionId = `${insight.id}:${kind}`;
+    const existing = workspaceItems.find((item) => item.id === `workspace-${kind}-${insight.id}`);
+    if (existing) {
+      setTab('inbox');
+      setNotice({ tone: 'neutral', text: `This insight is already saved as a ${kind}.` });
+      return;
+    }
+    setInsightActionId(actionId);
+    try {
+      await memory.upsertWorkspaceItem(workspaceItemFromInsight(insight, kind));
+      const snapshot = await memory.exportAll();
+      await semanticMemory.sync(snapshot);
+      setWorkspaceItems(snapshot.workspace ?? []);
+      setTab('inbox');
+      setNotice({ tone: 'success', text: `${kind === 'task' ? 'Task' : 'Note'} added to Next steps.` });
+      void syncIfConnected().catch(() => undefined);
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not add that insight.' });
+    } finally {
+      setInsightActionId(undefined);
+    }
   };
 
   const setWorkspaceStatus = async (id: string, status: WorkspaceItem['status']) => {
@@ -748,7 +792,7 @@ function App() {
             {records.filter((record) => record.status === 'inferred').length === 0 ? <Card className="empty-memory compact-empty"><span>○</span><h2>No proposals waiting</h2><p>Nothing is silently added to your profile.</p></Card> : <div className="memory-proposals">{records.filter((record) => record.status === 'inferred').map((record) => <Card key={record.id}><div><span className="insight-date">Suggested from explicit feedback</span><h3>{record.content}</h3><p>Confidence {Math.round(record.confidence * 100)}% · This is not used until you approve it.</p></div><div className="memory-actions"><Button onClick={() => void setMemoryStatus(record.id, 'confirmed')}>Confirm</Button><Button variant="quiet" onClick={() => void deleteMemoryRecord(record.id)}>Dismiss</Button></div></Card>)}</div>}
             {records.some((record) => record.status === 'confirmed') && <><div className="section-title"><div><h2>Confirmed memories</h2><p>Additional context you explicitly approved.</p></div></div><div className="memory-proposals">{records.filter((record) => record.status === 'confirmed').map((record) => <Card key={record.id}><div><span className="insight-date">{record.category}</span><h3>{record.content}</h3></div><div className="memory-actions"><Button variant="quiet" onClick={() => void setMemoryStatus(record.id, 'inferred')}>Review again</Button><Button variant="danger" onClick={() => void deleteMemoryRecord(record.id)}>Delete</Button></div></Card>)}</div></>}
             <div className="section-title"><div><h2>Saved intelligence</h2><p>Source-backed items you explicitly kept.</p></div></div>
-            {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <div className="insight-list">{insights.map((insight) => <Card key={insight.id}><div><span className="insight-date">{new Date(insight.createdAt).toLocaleDateString()}</span><h3>{insight.title}</h3><p>{insight.whyItMatters}</p><a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a></div><div className="memory-actions">{insight.feedback && <span className="status-pill">{insight.feedback}</span>}<Button variant="quiet" onClick={() => void deleteSavedInsight(insight.id)}>Delete</Button></div></Card>)}</div>}
+            {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <div className="insight-list">{insights.map((insight) => <Card key={insight.id}><div><span className="insight-date">{new Date(insight.createdAt).toLocaleDateString()}</span><h3>{insight.title}</h3><p>{insight.whyItMatters}</p><a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a></div><div className="memory-actions insight-actions">{insight.feedback && <span className="status-pill">{insight.feedback}</span>}<Button variant="quiet" disabled={insightActionId === `${insight.id}:note`} onClick={() => void saveInsightToWorkspace(insight, 'note')}>Note</Button><Button variant="secondary" disabled={insightActionId === `${insight.id}:task`} onClick={() => void saveInsightToWorkspace(insight, 'task')}>Task</Button><Button variant="quiet" onClick={() => void deleteSavedInsight(insight.id)}>Delete</Button></div></Card>)}</div>}
           </section>
         )}
 
