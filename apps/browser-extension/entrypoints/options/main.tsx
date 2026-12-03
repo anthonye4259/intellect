@@ -147,6 +147,8 @@ function App() {
   const [workspaceEditSaving, setWorkspaceEditSaving] = useState(false);
   const [workspaceBusyId, setWorkspaceBusyId] = useState<string>();
   const [insightActionId, setInsightActionId] = useState<string>();
+  const [insightQuery, setInsightQuery] = useState('');
+  const [insightFilter, setInsightFilter] = useState<'all' | 'useful' | 'not-useful'>('all');
   const [workspaceQuery, setWorkspaceQuery] = useState('');
   const [workspaceView, setWorkspaceView] = useState<'open' | 'all' | 'done'>('open');
 
@@ -164,6 +166,17 @@ function App() {
     done: workspaceItems.filter((item) => item.status === 'done').length,
     notes: workspaceItems.filter((item) => item.kind === 'note').length,
   }), [workspaceItems]);
+  const insightCounts = useMemo(() => ({
+    useful: insights.filter((insight) => insight.feedback === 'useful').length,
+    notUseful: insights.filter((insight) => insight.feedback === 'not-useful').length,
+  }), [insights]);
+  const visibleInsights = useMemo(() => {
+    const query = insightQuery.trim().toLowerCase();
+    return insights
+      .filter((insight) => insightFilter === 'all' || insight.feedback === insightFilter)
+      .filter((insight) => !query || `${insight.title} ${insight.summary} ${insight.whyItMatters} ${insight.potentialEffect ?? ''} ${insight.url}`.toLowerCase().includes(query))
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  }, [insights, insightFilter, insightQuery]);
 
   useEffect(() => {
     void Promise.all([memory.getProfile(), getSettings(), memory.listInsights(), memory.listRecords(), memory.listWorkspaceItems(), getDailyUsage()]).then(
@@ -838,8 +851,11 @@ function App() {
             <div className="section-title"><div><h2>Memory proposals</h2><p>Useful feedback can suggest a memory. You decide whether it becomes part of your confirmed context.</p></div></div>
             {records.filter((record) => record.status === 'inferred').length === 0 ? <Card className="empty-memory compact-empty"><span>○</span><h2>No proposals waiting</h2><p>Nothing is silently added to your profile.</p></Card> : <div className="memory-proposals">{records.filter((record) => record.status === 'inferred').map((record) => <Card key={record.id}><div><span className="insight-date">Suggested from explicit feedback</span><h3>{record.content}</h3><p>Confidence {Math.round(record.confidence * 100)}% · This is not used until you approve it.</p></div><div className="memory-actions"><Button onClick={() => void setMemoryStatus(record.id, 'confirmed')}>Confirm</Button><Button variant="quiet" onClick={() => void deleteMemoryRecord(record.id)}>Dismiss</Button></div></Card>)}</div>}
             {records.some((record) => record.status === 'confirmed') && <><div className="section-title"><div><h2>Confirmed memories</h2><p>Additional context you explicitly approved.</p></div></div><div className="memory-proposals">{records.filter((record) => record.status === 'confirmed').map((record) => <Card key={record.id}><div><span className="insight-date">{record.category}</span><h3>{record.content}</h3></div><div className="memory-actions"><Button variant="quiet" onClick={() => void setMemoryStatus(record.id, 'inferred')}>Review again</Button><Button variant="danger" onClick={() => void deleteMemoryRecord(record.id)}>Delete</Button></div></Card>)}</div></>}
-            <div className="section-title"><div><h2>Saved intelligence</h2><p>Source-backed items you explicitly kept.</p></div></div>
-            {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <div className="insight-list">{insights.map((insight) => { const insightBusy = Boolean(insightActionId?.startsWith(`${insight.id}:`)); return <Card key={insight.id}><div><span className="insight-date">{new Date(insight.createdAt).toLocaleDateString()}</span><h3>{insight.title}</h3><p>{insight.whyItMatters}</p><a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a></div><div className="memory-actions insight-actions">{insight.feedback && <span className="status-pill">{insight.feedback}</span>}<Button variant="quiet" disabled={insightBusy} onClick={() => void saveInsightToWorkspace(insight, 'note')}>Note</Button><Button variant="secondary" disabled={insightBusy} onClick={() => void saveInsightToWorkspace(insight, 'task')}>Task</Button><Button variant="quiet" disabled={insightBusy} onClick={() => void deleteSavedInsight(insight.id)}>Delete</Button></div></Card>; })}</div>}
+            <div className="section-title"><div><h2>Saved intelligence</h2><p>Source-backed items you explicitly kept.</p></div><span className="section-count">{insights.length} {insights.length === 1 ? 'item' : 'items'}</span></div>
+            {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <>
+              <div className="memory-toolbar"><input aria-label="Search saved intelligence" value={insightQuery} onChange={(event) => setInsightQuery(event.target.value)} placeholder="Search saved intelligence" /><div className="segmented" aria-label="Saved intelligence filter"><button type="button" className={insightFilter === 'all' ? 'active' : ''} onClick={() => setInsightFilter('all')}>All ({insights.length})</button><button type="button" className={insightFilter === 'useful' ? 'active' : ''} onClick={() => setInsightFilter('useful')}>Useful ({insightCounts.useful})</button><button type="button" className={insightFilter === 'not-useful' ? 'active' : ''} onClick={() => setInsightFilter('not-useful')}>Not useful ({insightCounts.notUseful})</button></div></div>
+              {visibleInsights.length === 0 ? <Card className="empty-memory compact-empty"><span>⌕</span><h2>No matching saved intelligence</h2><p>Try a different search or feedback filter.</p></Card> : <div className="insight-list">{visibleInsights.map((insight) => { const insightBusy = Boolean(insightActionId?.startsWith(`${insight.id}:`)); return <Card key={insight.id}><div><span className="insight-date">{new Date(insight.createdAt).toLocaleDateString()}</span><h3>{insight.title}</h3><p>{insight.whyItMatters}</p><a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a></div><div className="memory-actions insight-actions">{insight.feedback && <span className="status-pill">{insight.feedback}</span>}<Button variant="quiet" disabled={insightBusy} onClick={() => void saveInsightToWorkspace(insight, 'note')}>Note</Button><Button variant="secondary" disabled={insightBusy} onClick={() => void saveInsightToWorkspace(insight, 'task')}>Task</Button><Button variant="quiet" disabled={insightBusy} onClick={() => void deleteSavedInsight(insight.id)}>Delete</Button></div></Card>; })}</div>}
+            </>}
           </section>
         )}
 
