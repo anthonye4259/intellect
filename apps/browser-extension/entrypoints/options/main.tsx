@@ -387,13 +387,23 @@ function App() {
   };
 
   const deleteSavedInsight = async (id: string) => {
-    await memory.deleteInsight(id);
-    await recordSyncTombstone('insight', id);
-    const snapshot = await memory.exportAll();
-    await semanticMemory.sync(snapshot);
-    await clearAnalysisCache();
-    setInsights(snapshot.insights);
-    void syncIfConnected().catch(() => undefined);
+    const insight = insights.find((item) => item.id === id);
+    if (insight && !confirm(`Delete “${insight.title}” from saved intelligence? This cannot be undone.`)) return;
+    setInsightActionId(`${id}:delete`);
+    try {
+      await memory.deleteInsight(id);
+      await recordSyncTombstone('insight', id);
+      const snapshot = await memory.exportAll();
+      await semanticMemory.sync(snapshot);
+      await clearAnalysisCache();
+      setInsights(snapshot.insights);
+      setNotice({ tone: 'success', text: 'Saved insight deleted.' });
+      void syncIfConnected().catch(() => undefined);
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not delete that insight.' });
+    } finally {
+      setInsightActionId(undefined);
+    }
   };
 
   const saveInsightToWorkspace = async (insight: SavedInsight, kind: WorkspaceItem['kind']) => {
@@ -792,7 +802,7 @@ function App() {
             {records.filter((record) => record.status === 'inferred').length === 0 ? <Card className="empty-memory compact-empty"><span>○</span><h2>No proposals waiting</h2><p>Nothing is silently added to your profile.</p></Card> : <div className="memory-proposals">{records.filter((record) => record.status === 'inferred').map((record) => <Card key={record.id}><div><span className="insight-date">Suggested from explicit feedback</span><h3>{record.content}</h3><p>Confidence {Math.round(record.confidence * 100)}% · This is not used until you approve it.</p></div><div className="memory-actions"><Button onClick={() => void setMemoryStatus(record.id, 'confirmed')}>Confirm</Button><Button variant="quiet" onClick={() => void deleteMemoryRecord(record.id)}>Dismiss</Button></div></Card>)}</div>}
             {records.some((record) => record.status === 'confirmed') && <><div className="section-title"><div><h2>Confirmed memories</h2><p>Additional context you explicitly approved.</p></div></div><div className="memory-proposals">{records.filter((record) => record.status === 'confirmed').map((record) => <Card key={record.id}><div><span className="insight-date">{record.category}</span><h3>{record.content}</h3></div><div className="memory-actions"><Button variant="quiet" onClick={() => void setMemoryStatus(record.id, 'inferred')}>Review again</Button><Button variant="danger" onClick={() => void deleteMemoryRecord(record.id)}>Delete</Button></div></Card>)}</div></>}
             <div className="section-title"><div><h2>Saved intelligence</h2><p>Source-backed items you explicitly kept.</p></div></div>
-            {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <div className="insight-list">{insights.map((insight) => <Card key={insight.id}><div><span className="insight-date">{new Date(insight.createdAt).toLocaleDateString()}</span><h3>{insight.title}</h3><p>{insight.whyItMatters}</p><a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a></div><div className="memory-actions insight-actions">{insight.feedback && <span className="status-pill">{insight.feedback}</span>}<Button variant="quiet" disabled={insightActionId === `${insight.id}:note`} onClick={() => void saveInsightToWorkspace(insight, 'note')}>Note</Button><Button variant="secondary" disabled={insightActionId === `${insight.id}:task`} onClick={() => void saveInsightToWorkspace(insight, 'task')}>Task</Button><Button variant="quiet" onClick={() => void deleteSavedInsight(insight.id)}>Delete</Button></div></Card>)}</div>}
+            {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <div className="insight-list">{insights.map((insight) => { const insightBusy = Boolean(insightActionId?.startsWith(`${insight.id}:`)); return <Card key={insight.id}><div><span className="insight-date">{new Date(insight.createdAt).toLocaleDateString()}</span><h3>{insight.title}</h3><p>{insight.whyItMatters}</p><a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a></div><div className="memory-actions insight-actions">{insight.feedback && <span className="status-pill">{insight.feedback}</span>}<Button variant="quiet" disabled={insightBusy} onClick={() => void saveInsightToWorkspace(insight, 'note')}>Note</Button><Button variant="secondary" disabled={insightBusy} onClick={() => void saveInsightToWorkspace(insight, 'task')}>Task</Button><Button variant="quiet" disabled={insightBusy} onClick={() => void deleteSavedInsight(insight.id)}>Delete</Button></div></Card>; })}</div>}
           </section>
         )}
 
