@@ -124,6 +124,7 @@ function App() {
   const [workspaceEditTitle, setWorkspaceEditTitle] = useState('');
   const [workspaceEditContent, setWorkspaceEditContent] = useState('');
   const [workspaceEditSaving, setWorkspaceEditSaving] = useState(false);
+  const [workspaceBusyId, setWorkspaceBusyId] = useState<string>();
   const [workspaceQuery, setWorkspaceQuery] = useState('');
   const [workspaceView, setWorkspaceView] = useState<'open' | 'all' | 'done'>('open');
 
@@ -136,6 +137,11 @@ function App() {
       .filter((item) => !query || `${item.title} ${item.content} ${item.sourceTitle ?? ''}`.toLowerCase().includes(query))
       .sort((left, right) => Number(left.status === 'done') - Number(right.status === 'done') || right.updatedAt.localeCompare(left.updatedAt));
   }, [workspaceItems, workspaceQuery, workspaceView]);
+  const workspaceSummary = useMemo(() => ({
+    open: workspaceItems.filter((item) => item.status === 'open').length,
+    done: workspaceItems.filter((item) => item.status === 'done').length,
+    notes: workspaceItems.filter((item) => item.kind === 'note').length,
+  }), [workspaceItems]);
 
   useEffect(() => {
     void Promise.all([memory.getProfile(), getSettings(), memory.listInsights(), memory.listRecords(), memory.listWorkspaceItems(), getDailyUsage()]).then(
@@ -371,11 +377,19 @@ function App() {
   };
 
   const setWorkspaceStatus = async (id: string, status: WorkspaceItem['status']) => {
-    await memory.setWorkspaceItemStatus(id, status);
-    const snapshot = await memory.exportAll();
-    await semanticMemory.sync(snapshot);
-    setWorkspaceItems(snapshot.workspace ?? []);
-    void syncIfConnected().catch(() => undefined);
+    setWorkspaceBusyId(id);
+    try {
+      await memory.setWorkspaceItemStatus(id, status);
+      const snapshot = await memory.exportAll();
+      await semanticMemory.sync(snapshot);
+      setWorkspaceItems(snapshot.workspace ?? []);
+      setNotice({ tone: 'success', text: status === 'done' ? 'Task marked done.' : 'Task reopened.' });
+      void syncIfConnected().catch(() => undefined);
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not update that task.' });
+    } finally {
+      setWorkspaceBusyId(undefined);
+    }
   };
 
   const saveWorkspaceDraft = async (event: FormEvent<HTMLFormElement>) => {
@@ -453,13 +467,21 @@ function App() {
   const deleteWorkspaceItem = async (id: string) => {
     const item = workspaceItems.find((candidate) => candidate.id === id);
     if (item && !confirm(`Delete this ${item.kind}? This cannot be undone.`)) return;
-    await memory.deleteWorkspaceItem(id);
-    await recordSyncTombstone('workspace', id);
-    const snapshot = await memory.exportAll();
-    await semanticMemory.sync(snapshot);
-    setWorkspaceItems(snapshot.workspace ?? []);
-    if (workspaceEditingId === id) cancelWorkspaceEdit();
-    void syncIfConnected().catch(() => undefined);
+    setWorkspaceBusyId(id);
+    try {
+      await memory.deleteWorkspaceItem(id);
+      await recordSyncTombstone('workspace', id);
+      const snapshot = await memory.exportAll();
+      await semanticMemory.sync(snapshot);
+      setWorkspaceItems(snapshot.workspace ?? []);
+      if (workspaceEditingId === id) cancelWorkspaceEdit();
+      setNotice({ tone: 'success', text: `${item?.kind === 'task' ? 'Task' : 'Note'} deleted.` });
+      void syncIfConnected().catch(() => undefined);
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not delete that item.' });
+    } finally {
+      setWorkspaceBusyId(undefined);
+    }
   };
 
   const reloadSyncedState = async (configuration: SyncConfiguration) => {
@@ -738,6 +760,7 @@ function App() {
             <Card className="workspace-hero">
               <div className="card-heading"><div><h2>A quiet inbox for useful things</h2><p>From any insight, choose Note or Task. Nothing is sent, scheduled, or shared automatically.</p></div><span className="status-pill ready">Local</span></div>
             </Card>
+            <div className="workspace-summary" aria-label="Workspace summary"><div><span>Open</span><strong>{workspaceSummary.open}</strong><small>needs attention</small></div><div><span>Done</span><strong>{workspaceSummary.done}</strong><small>completed tasks</small></div><div><span>Notes</span><strong>{workspaceSummary.notes}</strong><small>kept locally</small></div></div>
             <form className="ui-card workspace-capture" onSubmit={(event) => void saveWorkspaceDraft(event)}>
               <div className="card-heading"><div><h2>Capture something now</h2><p>Add a thought or next step without leaving the inbox.</p></div></div>
               <div className="segmented workspace-kind-toggle" role="group" aria-label="Capture type">
@@ -753,7 +776,7 @@ function App() {
             {workspaceItems.length === 0 ? <Card className="empty-memory"><span>□</span><h2>No next steps yet</h2><p>Capture one above, or analyze a page and save an insight as a Note or Task.</p></Card> : <>
               <div className="workspace-toolbar"><input aria-label="Search next steps" value={workspaceQuery} onChange={(event) => setWorkspaceQuery(event.target.value)} placeholder="Search notes and tasks" /><div className="segmented" aria-label="Next steps filter"><button className={workspaceView === 'open' ? 'active' : ''} onClick={() => setWorkspaceView('open')}>Open ({workspaceItems.filter((item) => item.status === 'open').length})</button><button className={workspaceView === 'all' ? 'active' : ''} onClick={() => setWorkspaceView('all')}>All ({workspaceItems.length})</button><button className={workspaceView === 'done' ? 'active' : ''} onClick={() => setWorkspaceView('done')}>Done ({workspaceItems.filter((item) => item.status === 'done').length})</button></div></div>
               {visibleWorkspaceItems.length === 0 ? <Card className="empty-memory compact-empty"><span>⌕</span><h2>No matching next steps</h2><p>Try a different search or switch the filter.</p></Card> : <div className="workspace-list">{visibleWorkspaceItems.map((item) => <Card className={`workspace-card ${item.status === 'done' ? 'workspace-done' : ''}`} key={item.id}>
-                {workspaceEditingId === item.id ? <div className="workspace-edit-form"><Field label="Title"><input value={workspaceEditTitle} onChange={(event) => setWorkspaceEditTitle(event.target.value)} maxLength={240} /></Field><Field label="Details"><textarea rows={4} value={workspaceEditContent} onChange={(event) => setWorkspaceEditContent(event.target.value)} maxLength={4000} /></Field><div className="workspace-actions"><Button disabled={workspaceEditSaving} onClick={() => void saveWorkspaceEdit(item)}>{workspaceEditSaving ? 'Saving…' : 'Save changes'}</Button><Button variant="quiet" onClick={cancelWorkspaceEdit}>Cancel</Button></div></div> : <><div className="workspace-card-body"><span className="workspace-kind">{item.kind === 'task' ? 'Task' : 'Note'}</span><h3>{item.title}</h3><p>{item.content}</p>{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}</div><div className="workspace-actions"><Button variant="quiet" onClick={() => beginWorkspaceEdit(item)}>Edit</Button>{item.kind === 'task' && <Button variant={item.status === 'done' ? 'quiet' : 'secondary'} onClick={() => void setWorkspaceStatus(item.id, item.status === 'done' ? 'open' : 'done')}>{item.status === 'done' ? 'Reopen' : 'Done'}</Button>}<Button variant="danger" onClick={() => void deleteWorkspaceItem(item.id)}>Delete</Button></div></>}
+                {workspaceEditingId === item.id ? <div className="workspace-edit-form"><Field label="Title"><input value={workspaceEditTitle} onChange={(event) => setWorkspaceEditTitle(event.target.value)} maxLength={240} /></Field><Field label="Details"><textarea rows={4} value={workspaceEditContent} onChange={(event) => setWorkspaceEditContent(event.target.value)} maxLength={4000} /></Field><div className="workspace-actions"><Button disabled={workspaceEditSaving} onClick={() => void saveWorkspaceEdit(item)}>{workspaceEditSaving ? 'Saving…' : 'Save changes'}</Button><Button variant="quiet" onClick={cancelWorkspaceEdit}>Cancel</Button></div></div> : <><div className="workspace-card-body"><span className={`workspace-kind workspace-kind-${item.kind}`}>{item.kind === 'task' ? 'Task' : 'Note'}</span><h3>{item.title}</h3><p>{item.content}</p>{item.sourceTitle && <span className="workspace-source">From {item.sourceTitle}</span>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}</div><div className="workspace-actions"><Button variant="quiet" disabled={workspaceBusyId === item.id} onClick={() => beginWorkspaceEdit(item)}>Edit</Button>{item.kind === 'task' && <Button variant={item.status === 'done' ? 'quiet' : 'secondary'} disabled={workspaceBusyId === item.id} onClick={() => void setWorkspaceStatus(item.id, item.status === 'done' ? 'open' : 'done')}>{item.status === 'done' ? 'Reopen' : 'Done'}</Button>}<Button variant="danger" disabled={workspaceBusyId === item.id} onClick={() => void deleteWorkspaceItem(item.id)}>Delete</Button></div></>}
               </Card>)}</div>}
             </>}
           </section>
