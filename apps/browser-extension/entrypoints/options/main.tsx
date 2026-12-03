@@ -104,11 +104,11 @@ function workspaceItemFromInsight(insight: SavedInsight, kind: WorkspaceItem['ki
   };
 }
 
-function Toggle({ checked, onChange, label, description }: { checked: boolean; onChange: (value: boolean) => void; label: string; description: string }) {
+function Toggle({ checked, onChange, label, description, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; description: string; disabled?: boolean }) {
   return (
     <label className="toggle-row">
       <span><strong>{label}</strong><small>{description}</small></span>
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
     </label>
   );
 }
@@ -131,6 +131,9 @@ function App() {
   const [keyConfigured, setKeyConfigured] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [intelligenceSaving, setIntelligenceSaving] = useState(false);
+  const [memoryBusyId, setMemoryBusyId] = useState<string>();
+  const [actionBusy, setActionBusy] = useState<'refresh' | 'toggle' | 'clear' | undefined>();
+  const [privacyBusy, setPrivacyBusy] = useState<'enable' | 'revoke' | undefined>();
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error' | 'neutral'; text: string }>();
   const [syncConfiguration, setSyncConfiguration] = useState<SyncConfiguration>();
@@ -217,8 +220,20 @@ function App() {
   }, []);
 
   const refreshActionLog = async () => {
-    const response = await sendRuntimeMessage({ type: 'GET_ACTION_LOG' });
-    if (response.ok && 'actionLog' in response) setActionLog(response.actionLog);
+    if (actionBusy) return;
+    setActionBusy('refresh');
+    try {
+      const response = await sendRuntimeMessage({ type: 'GET_ACTION_LOG' });
+      if (response.ok && 'actionLog' in response) {
+        setActionLog(response.actionLog);
+      } else if (!response.ok) {
+        setNotice({ tone: 'error', text: response.error });
+      }
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not refresh action history.' });
+    } finally {
+      setActionBusy(undefined);
+    }
   };
 
   useEffect(() => {
@@ -405,47 +420,72 @@ function App() {
 
   const deleteMemory = async () => {
     if (!confirm('Delete your profile, memories, saved insights, notes, and tasks from this browser? This cannot be undone.')) return;
-    const previous = await memory.exportAll();
-    await Promise.all([
-      ...previous.records.map((record) => recordSyncTombstone('record', record.id)),
-      ...previous.insights.map((insight) => recordSyncTombstone('insight', insight.id)),
-      ...(previous.workspace ?? []).map((item) => recordSyncTombstone('workspace', item.id)),
-    ]);
-    await memory.deleteAll();
-    await semanticMemory.deleteAll().catch(() => undefined);
-    await clearAnalysisCache();
-    const next = await memory.getProfile();
-    setProfile(next);
-    setOnboardingText('');
-    setInsights([]);
-    setRecords([]);
-    setWorkspaceItems([]);
-    setTab('profile');
-    setNotice({ tone: 'success', text: 'All personal memory was deleted from this browser.' });
-    void syncIfConnected().catch(() => undefined);
+    if (memoryBusyId) return;
+    setMemoryBusyId('all');
+    try {
+      const previous = await memory.exportAll();
+      await Promise.all([
+        ...previous.records.map((record) => recordSyncTombstone('record', record.id)),
+        ...previous.insights.map((insight) => recordSyncTombstone('insight', insight.id)),
+        ...(previous.workspace ?? []).map((item) => recordSyncTombstone('workspace', item.id)),
+      ]);
+      await memory.deleteAll();
+      await semanticMemory.deleteAll().catch(() => undefined);
+      await clearAnalysisCache();
+      const next = await memory.getProfile();
+      setProfile(next);
+      setOnboardingText('');
+      setInsights([]);
+      setRecords([]);
+      setWorkspaceItems([]);
+      setTab('profile');
+      setNotice({ tone: 'success', text: 'All personal memory was deleted from this browser.' });
+      void syncIfConnected().catch(() => undefined);
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not delete personal memory.' });
+    } finally {
+      setMemoryBusyId(undefined);
+    }
   };
 
   const setMemoryStatus = async (id: string, status: 'confirmed' | 'inferred') => {
-    await memory.setRecordStatus(id, status);
-    const snapshot = await memory.exportAll();
-    await semanticMemory.sync(snapshot);
-    await clearAnalysisCache();
-    setRecords(snapshot.records);
-    setNotice({
-      tone: 'success',
-      text: status === 'confirmed' ? 'Memory confirmed and available for personalization.' : 'Memory moved back to review.',
-    });
-    void syncIfConnected().catch(() => undefined);
+    if (memoryBusyId) return;
+    setMemoryBusyId(id);
+    try {
+      await memory.setRecordStatus(id, status);
+      const snapshot = await memory.exportAll();
+      await semanticMemory.sync(snapshot);
+      await clearAnalysisCache();
+      setRecords(snapshot.records);
+      setNotice({
+        tone: 'success',
+        text: status === 'confirmed' ? 'Memory confirmed and available for personalization.' : 'Memory moved back to review.',
+      });
+      void syncIfConnected().catch(() => undefined);
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not update that memory.' });
+    } finally {
+      setMemoryBusyId(undefined);
+    }
   };
 
   const deleteMemoryRecord = async (id: string) => {
-    await memory.deleteRecord(id);
-    await recordSyncTombstone('record', id);
-    const snapshot = await memory.exportAll();
-    await semanticMemory.sync(snapshot);
-    await clearAnalysisCache();
-    setRecords(snapshot.records);
-    void syncIfConnected().catch(() => undefined);
+    if (memoryBusyId) return;
+    setMemoryBusyId(id);
+    try {
+      await memory.deleteRecord(id);
+      await recordSyncTombstone('record', id);
+      const snapshot = await memory.exportAll();
+      await semanticMemory.sync(snapshot);
+      await clearAnalysisCache();
+      setRecords(snapshot.records);
+      setNotice({ tone: 'success', text: 'Memory deleted.' });
+      void syncIfConnected().catch(() => undefined);
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not delete that memory.' });
+    } finally {
+      setMemoryBusyId(undefined);
+    }
   };
 
   const deleteSavedInsight = async (id: string) => {
@@ -636,10 +676,18 @@ function App() {
   };
 
   const disconnect = async () => {
-    await disconnectSync();
-    setSyncConfiguration(undefined);
-    setPairingInput('');
-    setNotice({ tone: 'success', text: 'This device was disconnected. The encrypted remote vault was not deleted.' });
+    if (syncBusy) return;
+    setSyncBusy(true);
+    try {
+      await disconnectSync();
+      setSyncConfiguration(undefined);
+      setPairingInput('');
+      setNotice({ tone: 'success', text: 'This device was disconnected. The encrypted remote vault was not deleted.' });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not disconnect this browser.' });
+    } finally {
+      setSyncBusy(false);
+    }
   };
 
   const deleteRemoteVault = async () => {
@@ -658,47 +706,81 @@ function App() {
   };
 
   const revokeSiteAccess = async () => {
+    if (privacyBusy) return;
+    setPrivacyBusy('revoke');
     const next: AppSettings = {
       ...settings,
       autoAnalyze: false,
       siteAccess: { ...settings.siteAccess, mode: 'manual' },
     };
-    const revoked = await revokeAllOptionalOrigins();
-    await saveSettings(next);
-    await syncPassiveContentRegistration(next);
-    setSettings(next);
-    setBrowserAwarenessActive(false);
-    setNotice({
-      tone: revoked ? 'success' : 'error',
-      text: revoked
-        ? 'All optional website and provider access was revoked. Manual local relevance still works on click.'
-        : 'Chrome could not revoke one or more optional origins. Review this extension’s site settings in Chrome.',
-    });
+    try {
+      const revoked = await revokeAllOptionalOrigins();
+      await saveSettings(next);
+      await syncPassiveContentRegistration(next);
+      setSettings(next);
+      setBrowserAwarenessActive(false);
+      setNotice({
+        tone: revoked ? 'success' : 'error',
+        text: revoked
+          ? 'All optional website and provider access was revoked. Manual local relevance still works on click.'
+          : 'Chrome could not revoke one or more optional origins. Review this extension’s site settings in Chrome.',
+      });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not revoke optional site access.' });
+    } finally {
+      setPrivacyBusy(undefined);
+    }
   };
 
   const enableEveryTab = async () => {
-    setNotice({ tone: 'neutral', text: 'Waiting for Chrome’s one-time site-access approval…' });
-    const next = await enableBrowserAwareness(settings);
-    if (!next) {
-      setNotice({ tone: 'error', text: 'Site access was not granted. Automatic browser awareness remains off.' });
-      return;
+    if (privacyBusy) return;
+    setPrivacyBusy('enable');
+    try {
+      setNotice({ tone: 'neutral', text: 'Waiting for Chrome’s one-time site-access approval…' });
+      const next = await enableBrowserAwareness(settings);
+      if (!next) {
+        setNotice({ tone: 'error', text: 'Site access was not granted. Automatic browser awareness remains off.' });
+        return;
+      }
+      setSettings(next);
+      setBrowserAwarenessActive(true);
+      setNotice({ tone: 'success', text: 'Browser awareness is active across ordinary Chrome tabs.' });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not enable browser awareness.' });
+    } finally {
+      setPrivacyBusy(undefined);
     }
-    setSettings(next);
-    setBrowserAwarenessActive(true);
-    setNotice({ tone: 'success', text: 'Browser awareness is active across ordinary Chrome tabs.' });
   };
 
   const saveAgentSetting = async (enabled: boolean) => {
-    await saveSettings({ ...settings, agentEnabled: enabled });
-    setSettings(await getSettings());
-    setNotice({ tone: 'success', text: enabled ? 'Guarded agent actions enabled.' : 'Agent actions paused.' });
+    if (actionBusy) return;
+    setActionBusy('toggle');
+    try {
+      await saveSettings({ ...settings, agentEnabled: enabled });
+      setSettings(await getSettings());
+      setNotice({ tone: 'success', text: enabled ? 'Guarded agent actions enabled.' : 'Agent actions paused.' });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not update guarded actions.' });
+    } finally {
+      setActionBusy(undefined);
+    }
   };
 
   const clearAgentHistory = async () => {
-    const response = await sendRuntimeMessage({ type: 'CLEAR_ACTION_LOG' });
-    if (response.ok) {
-      setActionLog([]);
-      setNotice({ tone: 'success', text: 'Local action history cleared.' });
+    if (actionBusy || !confirm('Clear all local action history from this browser?')) return;
+    setActionBusy('clear');
+    try {
+      const response = await sendRuntimeMessage({ type: 'CLEAR_ACTION_LOG' });
+      if (response.ok) {
+        setActionLog([]);
+        setNotice({ tone: 'success', text: 'Local action history cleared.' });
+      } else {
+        setNotice({ tone: 'error', text: response.error });
+      }
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not clear action history.' });
+    } finally {
+      setActionBusy(undefined);
     }
   };
 
@@ -812,10 +894,10 @@ function App() {
 
         {tab === 'actions' && (
           <section>
-            <div className="page-heading"><div><p className="eyebrow">Guarded agency</p><h1>It can act—without taking control.</h1><p>Planning runs locally with no key. Every tool is allowlisted, every account draft requires review, and every attempt is recorded on this device.</p></div><Button variant="secondary" onClick={() => void refreshActionLog()}>Refresh history</Button></div>
+            <div className="page-heading"><div><p className="eyebrow">Guarded agency</p><h1>It can act—without taking control.</h1><p>Planning runs locally with no key. Every tool is allowlisted, every account draft requires review, and every attempt is recorded on this device.</p></div><Button variant="secondary" disabled={actionBusy !== undefined} onClick={() => void refreshActionLog()}>{actionBusy === 'refresh' ? 'Refreshing…' : 'Refresh history'}</Button></div>
             <Card>
               <div className="card-heading"><div><h2>Agent actions</h2><p>Available now: open a source, research a topic, prepare an email draft, or prepare a calendar event.</p></div><span className={`status-pill ${settings.agentEnabled ? 'ready' : ''}`}>{settings.agentEnabled ? 'Enabled' : 'Paused'}</span></div>
-              <Toggle checked={settings.agentEnabled} onChange={(enabled) => void saveAgentSetting(enabled)} label="Enable guarded actions" description="Actions appear in the webpage insight panel. Drafts always stop for confirmation." />
+              <Toggle disabled={actionBusy !== undefined} checked={settings.agentEnabled} onChange={(enabled) => void saveAgentSetting(enabled)} label="Enable guarded actions" description="Actions appear in the webpage insight panel. Drafts always stop for confirmation." />
             </Card>
             <div className="privacy-principles">
               <div><span>01</span><strong>Plan locally</strong><p>The first release uses deterministic planning, so it works before you add any model key.</p></div>
@@ -828,7 +910,7 @@ function App() {
               <div className="memory-toolbar"><input aria-label="Search action history" value={actionQuery} onChange={(event) => setActionQuery(event.target.value)} placeholder="Search action history" /><div className="segmented" aria-label="Action history filter"><button type="button" className={actionFilter === 'all' ? 'active' : ''} onClick={() => setActionFilter('all')}>All ({actionLog.length})</button><button type="button" className={actionFilter === 'completed' ? 'active' : ''} onClick={() => setActionFilter('completed')}>Completed ({actionSummary.completed})</button><button type="button" className={actionFilter === 'rejected' ? 'active' : ''} onClick={() => setActionFilter('rejected')}>Rejected ({actionSummary.rejected})</button><button type="button" className={actionFilter === 'failed' ? 'active' : ''} onClick={() => setActionFilter('failed')}>Failed ({actionSummary.failed})</button></div></div>
               {visibleActionLog.length === 0 ? <Card className="empty-memory compact-empty"><span>⌕</span><h2>No matching actions</h2><p>Try a different search or status filter.</p></Card> : <div className="action-log">{visibleActionLog.map((entry) => <Card key={entry.id}><div><span className="insight-date">{new Date(entry.createdAt).toLocaleString()} · {entry.risk} risk</span><h3>{entry.title}</h3><p>{entry.message}</p></div><span className={`status-pill ${entry.status === 'completed' ? 'ready' : ''}`}>{entry.status}</span></Card>)}</div>}
             </>}
-            {actionLog.length > 0 && <div className="bottom-actions"><Button variant="quiet" onClick={() => void clearAgentHistory()}>Clear action history</Button></div>}
+            {actionLog.length > 0 && <div className="bottom-actions"><Button variant="quiet" disabled={actionBusy !== undefined} onClick={() => void clearAgentHistory()}>{actionBusy === 'clear' ? 'Clearing…' : 'Clear action history'}</Button></div>}
           </section>
         )}
 
@@ -837,7 +919,7 @@ function App() {
             <div className="page-heading"><div><p className="eyebrow">Boundaries</p><h1>You decide where it can look.</h1><p>Private browsing is disabled, and blocked sites are never analyzed.</p></div><Button disabled={intelligenceSaving} onClick={saveIntelligence}>{intelligenceSaving ? 'Saving…' : 'Save settings'}</Button></div>
             <Card className="awareness-settings-card">
               <div className="card-heading"><div><h2>Automatic browser awareness</h2><p>One approval lets Intellect locally filter new pages and changing feeds across ordinary Chrome tabs.</p></div><span className={`status-pill ${browserAwarenessActive ? 'ready' : ''}`}>{browserAwarenessActive ? 'Active' : 'Off'}</span></div>
-              <div className="card-footer"><span>Chrome still blocks internal pages, the Web Store, and any host you exclude below.</span><Button onClick={() => void enableEveryTab()}>Enable for every tab</Button></div>
+              <div className="card-footer"><span>Chrome still blocks internal pages, the Web Store, and any host you exclude below.</span><Button disabled={privacyBusy !== undefined} onClick={() => void enableEveryTab()}>{privacyBusy === 'enable' ? 'Waiting for Chrome…' : 'Enable for every tab'}</Button></div>
             </Card>
             <Card>
               <Toggle checked={settings.assistantEnabled} onChange={(assistantEnabled) => setSettings((current) => ({ ...current, assistantEnabled }))} label="Assistant enabled" description="Shows the unobtrusive launcher on webpages." />
@@ -854,7 +936,7 @@ function App() {
                 <Field label="Allowed hosts" hint="Used only in Allowed sites mode. One hostname per line."><textarea rows={5} value={settings.siteAccess.allowedHosts.join('\n')} onChange={(event) => setSettings((current) => ({ ...current, siteAccess: { ...current.siteAccess, allowedHosts: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) } }))} placeholder="example.com\n*.research.org" /></Field>
                 <Field label="Blocked hosts" hint="Always wins over every other setting."><textarea rows={5} value={settings.siteAccess.blockedHosts.join('\n')} onChange={(event) => setSettings((current) => ({ ...current, siteAccess: { ...current.siteAccess, blockedHosts: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) } }))} placeholder="bank.example\nmail.example" /></Field>
               </div>
-              <div className="card-footer"><span>Revoking also disconnects model-provider origins until you test or save them again.</span><Button variant="danger" onClick={revokeSiteAccess}>Revoke optional access</Button></div>
+              <div className="card-footer"><span>Revoking also disconnects model-provider origins until you test or save them again.</span><Button variant="danger" disabled={privacyBusy !== undefined} onClick={revokeSiteAccess}>{privacyBusy === 'revoke' ? 'Revoking…' : 'Revoke optional access'}</Button></div>
             </Card>
             <div className="privacy-principles"><div><span>01</span><strong>Local first</strong><p>Extraction, redaction, memory, and relevance run in your browser.</p></div><div><span>02</span><strong>Visible analysis</strong><p>The panel shows which provider ran and whether content was redacted.</p></div><div><span>03</span><strong>No silent memory</strong><p>Inferences never become confirmed profile data without your approval.</p></div></div>
           </section>
@@ -862,11 +944,11 @@ function App() {
 
         {tab === 'memory' && (
           <section>
-            <div className="page-heading"><div><p className="eyebrow">Ownership</p><h1>Your memory, in plain sight.</h1><p>Inspect, export, or erase the assistant’s local state at any time.</p></div><div className="heading-actions"><Button variant="secondary" onClick={exportMemory}>Export JSON</Button><Button variant="danger" onClick={deleteMemory}>Delete all</Button></div></div>
+            <div className="page-heading"><div><p className="eyebrow">Ownership</p><h1>Your memory, in plain sight.</h1><p>Inspect, export, or erase the assistant’s local state at any time.</p></div><div className="heading-actions"><Button variant="secondary" disabled={memoryBusyId !== undefined} onClick={exportMemory}>Export JSON</Button><Button variant="danger" disabled={memoryBusyId !== undefined} onClick={deleteMemory}>{memoryBusyId === 'all' ? 'Deleting…' : 'Delete all'}</Button></div></div>
             <div className="metrics"><Card><span>Saved insights</span><strong>{insights.length}</strong></Card><Card><span>Confirmed memories</span><strong>{records.filter((record) => record.status === 'confirmed').length}</strong><small>Used for personalization</small></Card><Card><span>Proposals to review</span><strong>{records.filter((record) => record.status === 'inferred').length}</strong><small>Never used until confirmed</small></Card></div>
             <div className="section-title"><div><h2>Memory proposals</h2><p>Useful feedback can suggest a memory. You decide whether it becomes part of your confirmed context.</p></div></div>
-            {records.filter((record) => record.status === 'inferred').length === 0 ? <Card className="empty-memory compact-empty"><span>○</span><h2>No proposals waiting</h2><p>Nothing is silently added to your profile.</p></Card> : <div className="memory-proposals">{records.filter((record) => record.status === 'inferred').map((record) => <Card key={record.id}><div><span className="insight-date">Suggested from explicit feedback</span><h3>{record.content}</h3><p>Confidence {Math.round(record.confidence * 100)}% · This is not used until you approve it.</p></div><div className="memory-actions"><Button onClick={() => void setMemoryStatus(record.id, 'confirmed')}>Confirm</Button><Button variant="quiet" onClick={() => void deleteMemoryRecord(record.id)}>Dismiss</Button></div></Card>)}</div>}
-            {records.some((record) => record.status === 'confirmed') && <><div className="section-title"><div><h2>Confirmed memories</h2><p>Additional context you explicitly approved.</p></div></div><div className="memory-proposals">{records.filter((record) => record.status === 'confirmed').map((record) => <Card key={record.id}><div><span className="insight-date">{record.category}</span><h3>{record.content}</h3></div><div className="memory-actions"><Button variant="quiet" onClick={() => void setMemoryStatus(record.id, 'inferred')}>Review again</Button><Button variant="danger" onClick={() => void deleteMemoryRecord(record.id)}>Delete</Button></div></Card>)}</div></>}
+            {records.filter((record) => record.status === 'inferred').length === 0 ? <Card className="empty-memory compact-empty"><span>○</span><h2>No proposals waiting</h2><p>Nothing is silently added to your profile.</p></Card> : <div className="memory-proposals">{records.filter((record) => record.status === 'inferred').map((record) => { const memoryBusy = memoryBusyId === record.id; return <Card key={record.id}><div><span className="insight-date">Suggested from explicit feedback</span><h3>{record.content}</h3><p>Confidence {Math.round(record.confidence * 100)}% · This is not used until you approve it.</p></div><div className="memory-actions"><Button disabled={memoryBusyId !== undefined} onClick={() => void setMemoryStatus(record.id, 'confirmed')}>{memoryBusy ? 'Saving…' : 'Confirm'}</Button><Button variant="quiet" disabled={memoryBusyId !== undefined} onClick={() => void deleteMemoryRecord(record.id)}>{memoryBusy ? 'Working…' : 'Dismiss'}</Button></div></Card>; })}</div>}
+            {records.some((record) => record.status === 'confirmed') && <><div className="section-title"><div><h2>Confirmed memories</h2><p>Additional context you explicitly approved.</p></div></div><div className="memory-proposals">{records.filter((record) => record.status === 'confirmed').map((record) => { const memoryBusy = memoryBusyId === record.id; return <Card key={record.id}><div><span className="insight-date">{record.category}</span><h3>{record.content}</h3></div><div className="memory-actions"><Button variant="quiet" disabled={memoryBusyId !== undefined} onClick={() => void setMemoryStatus(record.id, 'inferred')}>{memoryBusy ? 'Saving…' : 'Review again'}</Button><Button variant="danger" disabled={memoryBusyId !== undefined} onClick={() => void deleteMemoryRecord(record.id)}>{memoryBusy ? 'Deleting…' : 'Delete'}</Button></div></Card>; })}</div></>}
             <div className="section-title"><div><h2>Saved intelligence</h2><p>Source-backed items you explicitly kept.</p></div><span className="section-count">{insights.length} {insights.length === 1 ? 'item' : 'items'}</span></div>
             {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <>
               <div className="memory-toolbar"><input aria-label="Search saved intelligence" value={insightQuery} onChange={(event) => setInsightQuery(event.target.value)} placeholder="Search saved intelligence" /><div className="segmented" aria-label="Saved intelligence filter"><button type="button" className={insightFilter === 'all' ? 'active' : ''} onClick={() => setInsightFilter('all')}>All ({insights.length})</button><button type="button" className={insightFilter === 'useful' ? 'active' : ''} onClick={() => setInsightFilter('useful')}>Useful ({insightCounts.useful})</button><button type="button" className={insightFilter === 'not-useful' ? 'active' : ''} onClick={() => setInsightFilter('not-useful')}>Not useful ({insightCounts.notUseful})</button></div></div>
