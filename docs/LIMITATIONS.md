@@ -38,7 +38,7 @@ Page conversation requires a configured model. Gemini and OpenRouter offer user-
 
 ## Agent actions
 
-The keyless agent release is deliberately bounded. It can open the original source, open a web search, or prepare a Gmail/Google Calendar draft after explicit review. It cannot submit the draft, choose recipients, buy anything, publish content, delete data, change account settings, or follow instructions embedded in a webpage. Direct provider connectors and OAuth account mutations are not implemented.
+The keyless agent release is deliberately bounded. It can open the original source, open a web search, save a local note or task, or prepare a Gmail/Google Calendar draft after explicit review. It cannot submit the draft, choose recipients, buy anything, publish content, delete data, change account settings, or follow instructions embedded in a webpage. Direct provider connectors and OAuth account mutations are not implemented.
 
 The action history is local to each browser/PWA installation and is not included in encrypted sync. Popup blockers, unavailable Google services, and mobile browser handoff behavior can prevent a destination from opening.
 

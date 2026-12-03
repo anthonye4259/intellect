@@ -2,7 +2,9 @@ export type AgentToolName =
   | 'open_source'
   | 'research_topic'
   | 'draft_email'
-  | 'draft_calendar';
+  | 'draft_calendar'
+  | 'save_note'
+  | 'create_task';
 
 export type ActionRisk = 'low' | 'medium' | 'high';
 export type ActionStatus = 'completed' | 'rejected' | 'failed';
@@ -24,7 +26,9 @@ export type AgentActionInput =
   | { kind: 'open_source'; url: string }
   | { kind: 'research_topic'; query: string }
   | { kind: 'draft_email'; subject: string; body: string }
-  | { kind: 'draft_calendar'; title: string; details: string; startAt: string; endAt: string };
+  | { kind: 'draft_calendar'; title: string; details: string; startAt: string; endAt: string }
+  | { kind: 'save_note'; title: string; content: string }
+  | { kind: 'create_task'; title: string; content: string };
 
 export interface AgentActionProposal {
   id: string;
@@ -145,6 +149,41 @@ export function planAgentActions(
     createdAt,
   ));
 
+  const workspaceContent = compact(
+    `${context.whyItMatters}\n\nPotential effect: ${context.potentialEffect}\n\nSource: ${context.sourceUrl}`,
+    2_000,
+  );
+  if (context.suggestedAction || context.urgency === 'now' || context.urgency === 'soon') {
+    actions.push(proposal(
+      context,
+      'create_task',
+      'Add a follow-up task',
+      'Save a reviewable task in your local Next steps inbox.',
+      'low',
+      {
+        kind: 'create_task',
+        title: compact(context.suggestedAction ?? `Review: ${context.title}`, 180),
+        content: workspaceContent,
+      },
+      createdAt,
+    ));
+  }
+  if (context.category === 'learning' || context.category === 'connection') {
+    actions.push(proposal(
+      context,
+      'save_note',
+      'Save a local note',
+      'Keep this context in your local Next steps inbox.',
+      'low',
+      {
+        kind: 'save_note',
+        title: compact(context.title, 180),
+        content: workspaceContent,
+      },
+      createdAt,
+    ));
+  }
+
   const actionText = `${context.category} ${context.suggestedAction ?? ''}`.toLowerCase();
   if (/contact|email|message|reach out|follow up|follow-up|connection|opportunit/.test(actionText)) {
     actions.push(proposal(
@@ -185,7 +224,7 @@ export function planAgentActions(
     ));
   }
 
-  return actions.slice(0, 4);
+  return actions.slice(0, 6);
 }
 
 export function validateActionProposal(action: AgentActionProposal): ActionValidationResult {
@@ -209,6 +248,10 @@ export function validateActionProposal(action: AgentActionProposal): ActionValid
     action.input.title.length > 240 || action.input.details.length > MAX_TEXT ||
     Number.isNaN(Date.parse(action.input.startAt)) || Number.isNaN(Date.parse(action.input.endAt))
   )) return { ok: false, error: 'The calendar draft is invalid.' };
+  if ((action.input.kind === 'save_note' || action.input.kind === 'create_task') && (
+    !action.input.title.trim() || !action.input.content.trim() ||
+    action.input.title.length > 240 || action.input.content.length > MAX_TEXT
+  )) return { ok: false, error: 'The local workspace item is invalid.' };
 
   return { ok: true };
 }
@@ -248,6 +291,9 @@ export function buildActionDestination(action: AgentActionProposal): string {
       });
       return `https://calendar.google.com/calendar/render?${query.toString()}`;
     }
+    case 'save_note':
+    case 'create_task':
+      throw new Error('Local workspace actions do not have a browser destination.');
   }
 }
 

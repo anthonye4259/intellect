@@ -15,6 +15,7 @@ import { createModelProvider } from '@intellect/model-providers';
 import {
   PersonalMemoryRepository,
   type PersonalProfile,
+  type WorkspaceItem,
 } from '@intellect/personal-memory';
 import { mayAnalyzeUrl } from '@intellect/privacy';
 import type { ContentCommand, RuntimeRequest, RuntimeResponse } from '../lib/messages';
@@ -136,6 +137,32 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
     }
 
     try {
+      if (request.action.input.kind === 'save_note' || request.action.input.kind === 'create_task') {
+        const now = new Date().toISOString();
+        const item: WorkspaceItem = {
+          id: `workspace:${request.action.id}`,
+          kind: request.action.input.kind === 'create_task' ? 'task' : 'note',
+          title: request.action.input.title,
+          content: request.action.input.content,
+          status: 'open',
+          sourceUrl: request.action.source.url,
+          sourceTitle: request.action.source.title,
+          createdAt: now,
+          updatedAt: now,
+        };
+        await memory.upsertWorkspaceItem(item);
+        await semanticMemory.sync(await memory.exportAll());
+        void syncIfConnected().catch(() => undefined);
+        const completed = createActionLogEntry(
+          request.action,
+          'completed',
+          request.action.input.kind === 'create_task'
+            ? 'Task saved in the local Next steps inbox.'
+            : 'Note saved in the local Next steps inbox.',
+        );
+        await recordActionLog(completed);
+        return { ok: true, execution: completed };
+      }
       const destination = buildActionDestination(request.action);
       await chrome.tabs.create({ url: destination, active: true });
       const completed = createActionLogEntry(

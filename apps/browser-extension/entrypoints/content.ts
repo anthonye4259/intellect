@@ -493,7 +493,7 @@ export default defineContentScript({
               confirmed: button.dataset.confirmed === 'true',
             });
             if (response.ok && 'execution' in response) {
-              button.textContent = 'Opened';
+              button.textContent = response.execution.destination ? 'Opened' : 'Done';
               if (confirmation) confirmation.innerHTML = `<div class="ia-status">${escapeHtml(response.execution.message)}</div>`;
             } else {
               button.disabled = false;

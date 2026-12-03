@@ -26,6 +26,7 @@ describe('guarded action engine', () => {
     expect(actions.map((action) => action.tool)).toEqual([
       'open_source',
       'research_topic',
+      'create_task',
       'draft_email',
       'draft_calendar',
     ]);
@@ -41,8 +42,14 @@ describe('guarded action engine', () => {
   it('builds reviewable destinations rather than executing mutations', () => {
     const actions = planAgentActions(context, new Date('2026-01-01T12:00:00.000Z'));
     expect(buildActionDestination(actions[1]!)).toContain('google.com/search');
-    expect(buildActionDestination(actions[2]!)).toContain('mail.google.com/mail');
-    expect(buildActionDestination(actions[3]!)).toContain('calendar.google.com/calendar/render');
+    expect(buildActionDestination(actions[3]!)).toContain('mail.google.com/mail');
+    expect(buildActionDestination(actions[4]!)).toContain('calendar.google.com/calendar/render');
+  });
+
+  it('can plan a local task without requiring account access', () => {
+    const task = planAgentActions(context).find((action) => action.tool === 'create_task');
+    expect(task?.input.kind).toBe('create_task');
+    expect(task && authorizeAction(task, false).ok).toBe(true);
   });
 
   it('rejects unsafe source URLs', () => {
