@@ -39,11 +39,11 @@ The Mac companion is not required for the Chrome extension. It adds a native men
 
 1. Download the `.dmg` asset from the same GitHub release.
 2. Open it and drag **Intellect** to **Applications**.
-3. If macOS warns that it is an unsigned community build, Control-click the app and choose **Open**.
+3. The latest tagged release is signed and notarized. Local builds may require Control-click → **Open** the first time.
 4. Add a short profile, then press `⌘⇧I` after copying text.
 5. In the Chrome popup, choose **Connect Mac desk** to hand the current tab to the Mac app over the local computer only.
 
-The community Mac artifact is ad-hoc signed and not notarized. macOS may ask for Accessibility permission only if you explicitly enable selected-text capture.
+Tagged Mac releases are signed and notarized in GitHub Actions. macOS may ask for Accessibility permission only if you explicitly enable selected-text capture.
 
 ## For maintainers publishing a release
 

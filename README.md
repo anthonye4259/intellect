@@ -68,8 +68,8 @@ If you do not want to install an extension, use the [no-extension bookmarklet](d
 
 ### macOS companion
 
-1. Open `Intellect-0.9.1-macOS.dmg` from the latest release.
-2. Drag **Intellect** to Applications. Control-click → **Open** if macOS asks about the unsigned community build.
+1. Open the latest `Intellect-*-macOS.dmg` from the GitHub release.
+2. Drag **Intellect** to Applications. Tagged releases are signed and notarized; local builds may require Control-click → **Open** the first time.
 3. Add one sentence about what matters to you.
 4. Copy text anywhere and press `⌘⇧I`.
 5. Optionally choose **Enable Selected Text…** once to analyze the current selection without copying.

@@ -12,7 +12,7 @@ Android’s PWA Share Target is supported by installed Chromium-based browsers; 
 
 Full Xcode is required to compile, sign, simulate, or install the native iPhone targets because Command Line Tools do not contain the iOS SDK. Sideloading still requires Apple code signing; a free personal team may require periodic reinstalling. TestFlight, App Store distribution, stable entitlements, and notarization require publisher-owned Apple credentials.
 
-The tagged Mac artifact is universal for Intel and Apple Silicon on macOS 12+. It is ad-hoc signed and not notarized. Accessibility selection access is optional and must be granted once in System Preferences. Some apps do not expose selected text or bounds through Accessibility, in which case clipboard analysis remains the fallback.
+The tagged Mac artifact is universal for Intel and Apple Silicon on macOS 12+. Tagged releases are signed and notarized by GitHub Actions when the repository's Apple signing secrets are configured; local builds are ad-hoc signed. Accessibility selection access is optional and must be granted once in System Preferences. Some apps do not expose selected text or bounds through Accessibility, in which case clipboard analysis remains the fallback.
 
 ## Browser permissions
 

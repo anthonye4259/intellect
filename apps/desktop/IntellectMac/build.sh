@@ -44,7 +44,21 @@ rm -rf "$BUILD_DIR"
 cp "$SCRIPT_DIR/Info.plist" "$APP_DIR/Contents/Info.plist"
 cp "$PROJECT_DIR/LICENSE" "$APP_DIR/Contents/Resources/LICENSE.txt"
 
-/usr/bin/codesign --force --deep --sign - "$APP_DIR"
+# Local builds stay ad-hoc signed. CI can provide a Developer ID identity via
+# INTELLECT_CODESIGN_IDENTITY to produce a hardened-runtime distribution build.
+CODESIGN_IDENTITY="${INTELLECT_CODESIGN_IDENTITY:--}"
+if [[ "$CODESIGN_IDENTITY" == "-" ]]; then
+  /usr/bin/codesign --force --deep --sign - "$APP_DIR"
+else
+  /usr/bin/codesign \
+    --force \
+    --deep \
+    --options runtime \
+    --timestamp \
+    --sign "$CODESIGN_IDENTITY" \
+    "$APP_DIR"
+fi
+/usr/bin/codesign --verify --deep --strict "$APP_DIR"
 rm -f "$ZIP_PATH"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ZIP_PATH"
 

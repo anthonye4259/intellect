@@ -4,8 +4,8 @@ Intellect includes a native, Granola-style macOS AI productivity desk. Local rel
 
 ## Use it
 
-1. Unzip `Intellect-0.9.1-macOS.zip` and drag `Intellect.app` to Applications.
-2. Open the app. If macOS blocks the unsigned open-source build, Control-click it, choose **Open**, then confirm.
+1. Download the latest Mac `.dmg` from the GitHub release and drag **Intellect** to Applications.
+2. Open the app. Tagged releases are signed and notarized automatically; local builds may require Control-click → **Open** the first time.
 3. Add one sentence about what matters to you.
 4. Copy text in any application and press `⌘⇧I`.
 5. Optional: choose **Enable Selected Text…** once. After macOS grants Accessibility access, select text in any accessible app and press `⌘⇧I`; Intellect outlines the exact selection briefly and analyzes only that user-invoked selection.
@@ -34,4 +34,4 @@ chmod +x apps/desktop/IntellectMac/build.sh
 apps/desktop/IntellectMac/build.sh
 ```
 
-Tagged releases produce a universal Intel/Apple Silicon build in GitHub Actions. The community artifact is ad-hoc signed; smooth Gatekeeper installation still requires a publisher-owned Apple Developer identity and notarization.
+Tagged releases produce a universal Intel/Apple Silicon build in GitHub Actions. When the repository's Apple signing secrets are configured, GitHub signs, notarizes, staples, and publishes both the DMG and ZIP automatically. Local builds remain ad-hoc signed.
