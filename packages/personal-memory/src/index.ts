@@ -98,6 +98,63 @@ export interface WorkspaceItem {
   updatedAt: string;
 }
 
+function isHttpUrl(value: string): boolean {
+  try {
+    const protocol = new URL(value).protocol;
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+const safeHttpUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .refine(isHttpUrl, 'Only HTTP(S) URLs are supported.');
+
+const savedInsightSchema = z.object({
+  id: z.string().trim().min(1).max(240),
+  url: safeHttpUrlSchema,
+  title: z.string().trim().min(1).max(240),
+  summary: z.string().trim().min(1).max(4_000),
+  whyItMatters: z.string().trim().min(1).max(4_000),
+  potentialEffect: z.string().trim().max(2_000).optional(),
+  affectedAreas: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
+  urgency: z.enum(['now', 'soon', 'watch']).optional(),
+  sourceQuote: z.string().trim().max(2_000).optional(),
+  createdAt: z.string().datetime(),
+  feedback: z.enum(['useful', 'not-useful']).optional(),
+});
+
+const workspaceItemSchema = z.object({
+  id: z.string().trim().min(1).max(240),
+  kind: z.enum(['note', 'task']),
+  title: z.string().trim().min(1).max(240),
+  content: z.string().trim().min(1).max(4_000),
+  status: z.enum(['open', 'done']),
+  sourceUrl: safeHttpUrlSchema.optional(),
+  sourceTitle: z.string().trim().max(240).optional(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+function parseSavedInsights(value: unknown): SavedInsight[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const parsed = savedInsightSchema.safeParse(item);
+    return parsed.success ? [parsed.data as SavedInsight] : [];
+  }).slice(0, 500);
+}
+
+function parseWorkspaceItems(value: unknown): WorkspaceItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const parsed = workspaceItemSchema.safeParse(item);
+    return parsed.success ? [parsed.data as WorkspaceItem] : [];
+  }).slice(0, 500);
+}
+
 export interface PersonalMemorySnapshot {
   profile: PersonalProfile;
   records: MemoryRecord[];
@@ -414,22 +471,24 @@ export class PersonalMemoryRepository {
   }
 
   async listInsights(): Promise<SavedInsight[]> {
-    return (await this.store.get<SavedInsight[]>(MEMORY_KEYS.insights)) ?? [];
+    return parseSavedInsights(await this.store.get<unknown>(MEMORY_KEYS.insights));
   }
 
   async saveInsight(insight: SavedInsight): Promise<void> {
+    const validated = savedInsightSchema.parse(insight);
     const insights = await this.listInsights();
     await this.store.set(
       MEMORY_KEYS.insights,
-      [insight, ...insights.filter((item) => item.id !== insight.id)].slice(0, 500),
+      [validated, ...insights.filter((item) => item.id !== validated.id)].slice(0, 500),
     );
   }
 
   async updateInsightFeedback(id: string, feedback: SavedInsight['feedback']): Promise<void> {
+    const validatedFeedback = z.enum(['useful', 'not-useful']).optional().parse(feedback);
     const insights = await this.listInsights();
     await this.store.set(
       MEMORY_KEYS.insights,
-      insights.map((item) => (item.id === id ? { ...item, feedback } : item)),
+      insights.map((item) => (item.id === id ? { ...item, feedback: validatedFeedback } : item)),
     );
   }
 
@@ -442,15 +501,16 @@ export class PersonalMemoryRepository {
   }
 
   async listWorkspaceItems(): Promise<WorkspaceItem[]> {
-    return (await this.store.get<WorkspaceItem[]>(MEMORY_KEYS.workspace)) ?? [];
+    return parseWorkspaceItems(await this.store.get<unknown>(MEMORY_KEYS.workspace));
   }
 
   async upsertWorkspaceItem(item: WorkspaceItem): Promise<void> {
     const items = await this.listWorkspaceItems();
     const now = new Date().toISOString();
+    const validated = workspaceItemSchema.parse({ ...item, updatedAt: now });
     await this.store.set(
       MEMORY_KEYS.workspace,
-      [{ ...item, updatedAt: now }, ...items.filter((existing) => existing.id !== item.id)].slice(0, 500),
+      [validated, ...items.filter((existing) => existing.id !== validated.id)].slice(0, 500),
     );
   }
 
@@ -516,9 +576,9 @@ export class PersonalMemoryRepository {
   async replaceAll(snapshot: PersonalMemorySnapshot): Promise<void> {
     await Promise.all([
       this.saveProfile(personalProfileSchema.parse(snapshot.profile)),
-      this.store.set(MEMORY_KEYS.records, snapshot.records.slice(0, 500)),
-      this.store.set(MEMORY_KEYS.insights, snapshot.insights.slice(0, 500)),
-      this.store.set(MEMORY_KEYS.workspace, (snapshot.workspace ?? []).slice(0, 500)),
+      this.store.set(MEMORY_KEYS.records, Array.isArray(snapshot.records) ? snapshot.records.slice(0, 500) : []),
+      this.store.set(MEMORY_KEYS.insights, parseSavedInsights(snapshot.insights)),
+      this.store.set(MEMORY_KEYS.workspace, parseWorkspaceItems(snapshot.workspace ?? [])),
     ]);
   }
 

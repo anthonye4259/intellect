@@ -1,5 +1,6 @@
 import {
   createEmptyProfile,
+  MEMORY_KEYS,
   parseNaturalLanguageProfile,
   PersonalMemoryRepository,
   type KeyValueStore,
@@ -78,5 +79,46 @@ describe('memory editing', () => {
       updatedAt: '2026-01-01T00:00:00.000Z',
     });
     await expect(repository.updateRecord('memory-2', { content: '   ', category: 'goal' })).rejects.toThrow();
+  });
+
+  it('rejects unsafe saved links and filters unsafe imported links', async () => {
+    const store = new MemoryStore();
+    const repository = new PersonalMemoryRepository(store);
+    const insight = {
+      id: 'unsafe-insight',
+      url: 'javascript:alert(1)',
+      title: 'Unsafe link',
+      summary: 'This should never be clickable.',
+      whyItMatters: 'It is a regression guard.',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    await expect(repository.saveInsight(insight)).rejects.toThrow();
+    await store.set(MEMORY_KEYS.insights, [insight]);
+    await expect(repository.listInsights()).resolves.toEqual([]);
+  });
+
+  it('rejects unsafe workspace source links while preserving valid items', async () => {
+    const repository = new PersonalMemoryRepository(new MemoryStore());
+    const item = {
+      id: 'workspace-1',
+      kind: 'note' as const,
+      title: 'Research note',
+      content: 'Keep this locally.',
+      status: 'open' as const,
+      sourceUrl: 'javascript:alert(1)',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    await expect(repository.upsertWorkspaceItem(item)).rejects.toThrow();
+    await expect(repository.upsertWorkspaceItem({
+      ...item,
+      sourceUrl: 'https://example.com/research',
+    })).resolves.toBeUndefined();
+    await expect(repository.listWorkspaceItems()).resolves.toMatchObject([{
+      id: 'workspace-1',
+      sourceUrl: 'https://example.com/research',
+    }]);
   });
 });

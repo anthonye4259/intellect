@@ -461,7 +461,8 @@ export default defineContentScript({
           : message.warning
             ? `<div class="ia-chat-meta">${escapeHtml(message.warning)}</div>`
             : '';
-        return `<div class="ia-chat-message" data-role="${message.role}"><div class="ia-chat-bubble">${escapeHtml(message.content)}${citations}${meta}${followups}${setup}</div></div>`;
+        const role = message.role === 'assistant' ? 'assistant' : 'user';
+        return `<div class="ia-chat-message" data-role="${role}"><div class="ia-chat-bubble">${escapeHtml(message.content)}${citations}${meta}${followups}${setup}</div></div>`;
       }).join('')}${chatPending ? '<div class="ia-chat-message" data-role="assistant"><div class="ia-chat-bubble"><div class="ia-spinner"></div>Reading the page and your context…</div></div>' : ''}`;
       body.append(thread);
       thread.querySelector<HTMLButtonElement>('.ia-chat-setup')?.addEventListener('click', () => {
