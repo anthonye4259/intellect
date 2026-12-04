@@ -41,6 +41,48 @@ const DAILY_USAGE_KEY = 'intellect.usage.v1';
 const CACHE_KEY = 'intellect.analysis-cache.v1';
 const ACTION_LOG_KEY = 'intellect.action-log.v1';
 
+const ACTION_TOOLS = new Set(['open_source', 'research_topic', 'draft_email', 'draft_calendar', 'save_note', 'create_task']);
+const ACTION_RISKS = new Set(['low', 'medium', 'high']);
+const ACTION_STATUSES = new Set(['completed', 'rejected', 'failed']);
+
+function isSafeHttpUrl(value: string): boolean {
+  try {
+    const protocol = new URL(value).protocol;
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function isValidActionLogEntry(value: unknown): value is ActionLogEntry {
+  if (!value || typeof value !== 'object') return false;
+  const entry = value as Partial<ActionLogEntry>;
+  if (
+    typeof entry.id !== 'string' || !entry.id.trim() || entry.id.length > 240 ||
+    typeof entry.proposalId !== 'string' || !entry.proposalId.trim() || entry.proposalId.length > 240 ||
+    typeof entry.tool !== 'string' || !ACTION_TOOLS.has(entry.tool) ||
+    typeof entry.title !== 'string' || !entry.title.trim() || entry.title.length > 240 ||
+    typeof entry.risk !== 'string' || !ACTION_RISKS.has(entry.risk) ||
+    typeof entry.status !== 'string' || !ACTION_STATUSES.has(entry.status) ||
+    typeof entry.createdAt !== 'string' || Number.isNaN(Date.parse(entry.createdAt)) ||
+    typeof entry.message !== 'string' || entry.message.length > 500
+  ) return false;
+  if (entry.destination !== undefined && (
+    typeof entry.destination !== 'string' || !isSafeHttpUrl(entry.destination)
+  )) return false;
+  if (entry.undo !== undefined) {
+    if (!entry.undo || entry.undo.kind !== 'workspace' ||
+      typeof entry.undo.itemId !== 'string' || !entry.undo.itemId.trim() || entry.undo.itemId.length > 240 ||
+      (entry.undo.state !== 'available' && entry.undo.state !== 'undone')) return false;
+  }
+  return true;
+}
+
+export function parseActionLog(value: unknown): ActionLogEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isValidActionLogEntry).slice(0, 100);
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   version: 1,
   assistantEnabled: true,
@@ -238,10 +280,11 @@ export async function clearAnalysisCache(): Promise<void> {
 
 export async function getActionLog(): Promise<ActionLogEntry[]> {
   const result = await chrome.storage.local.get(ACTION_LOG_KEY);
-  return (result[ACTION_LOG_KEY] as ActionLogEntry[] | undefined) ?? [];
+  return parseActionLog(result[ACTION_LOG_KEY]);
 }
 
 export async function recordActionLog(entry: ActionLogEntry): Promise<void> {
+  if (!isValidActionLogEntry(entry)) return;
   const existing = await getActionLog();
   await chrome.storage.local.set({ [ACTION_LOG_KEY]: [entry, ...existing].slice(0, 100) });
 }
@@ -251,6 +294,7 @@ export async function updateActionLog(id: string, patch: Partial<ActionLogEntry>
   const current = existing.find((entry) => entry.id === id);
   if (!current) return undefined;
   const updated = { ...current, ...patch };
+  if (!isValidActionLogEntry(updated)) return undefined;
   await chrome.storage.local.set({
     [ACTION_LOG_KEY]: existing.map((entry) => (entry.id === id ? updated : entry)),
   });

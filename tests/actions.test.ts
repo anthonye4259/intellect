@@ -7,6 +7,7 @@ import {
   workspaceActionItemId,
   type AgentPlanningContext,
 } from '@intellect/action-engine';
+import { parseActionLog } from '../apps/browser-extension/lib/storage';
 import { describe, expect, it } from 'vitest';
 
 const context: AgentPlanningContext = {
@@ -84,5 +85,25 @@ describe('guarded action engine', () => {
     const first = planAgentActions(context, new Date('2026-01-01T12:00:00.000Z')).find((action) => action.tool === 'create_task')!;
     const second = planAgentActions(context, new Date('2026-01-01T13:00:00.000Z')).find((action) => action.tool === 'create_task')!;
     expect(workspaceActionItemId(first)).toBe(workspaceActionItemId(second));
+  });
+
+  it('filters malformed local action history before rendering or undoing it', () => {
+    const valid = {
+      id: 'log-1',
+      proposalId: 'action-1',
+      tool: 'create_task' as const,
+      title: 'Save a task',
+      risk: 'low' as const,
+      status: 'completed' as const,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      message: 'Saved locally.',
+      undo: { kind: 'workspace' as const, itemId: 'workspace-1', state: 'available' as const },
+    };
+    expect(parseActionLog([
+      valid,
+      { ...valid, id: 'bad-risk', risk: 'unknown' },
+      { ...valid, id: 'bad-destination', destination: 'javascript:alert(1)' },
+      { ...valid, id: 'bad-undo', undo: { kind: 'workspace', itemId: '', state: 'available' } },
+    ])).toEqual([valid]);
   });
 });
