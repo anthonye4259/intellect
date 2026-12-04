@@ -24,6 +24,7 @@ import {
   recordSyncTombstone,
   syncIfConnected,
   syncNow,
+  SYNC_CONFIGURATION_KEY,
   type SyncConfiguration,
 } from '../../lib/sync';
 import {
@@ -158,6 +159,14 @@ function App() {
   const [workspaceView, setWorkspaceView] = useState<'open' | 'all' | 'done'>('open');
 
   const activeProvider = settings.providerSettings[settings.activeProvider];
+  const syncHasCredentials = Boolean(syncConfiguration?.accessToken && syncConfiguration.secret);
+  const syncStatus = !syncConfiguration
+    ? 'Not connected'
+    : syncConfiguration.lastSyncError
+      ? 'Needs attention'
+      : syncConfiguration.lastSyncedAt
+        ? 'Synced'
+        : 'Connected';
   const isOnboarding = useMemo(() => !profile?.onboardingText, [profile]);
   const visibleWorkspaceItems = useMemo(() => {
     const query = workspaceQuery.trim().toLowerCase();
@@ -217,6 +226,15 @@ function App() {
         setRememberSync(configuration.rememberCredentials);
       }
     });
+  }, []);
+
+  useEffect(() => {
+    const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
+      if (areaName !== 'local' || !changes[SYNC_CONFIGURATION_KEY]) return;
+      void getSyncConfiguration().then(setSyncConfiguration);
+    };
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
   }, []);
 
   const refreshActionLog = async () => {
@@ -659,6 +677,8 @@ function App() {
       await reloadSyncedState(configuration);
       setNotice({ tone: 'success', text: success });
     } catch (error) {
+      const failedConfiguration = await getSyncConfiguration().catch(() => undefined);
+      if (failedConfiguration) setSyncConfiguration(failedConfiguration);
       setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Sync failed.' });
     } finally {
       setSyncBusy(false);
@@ -1039,7 +1059,7 @@ function App() {
                 <h1>One memory. End-to-end encrypted.</h1>
                 <p>Pair another browser without giving the sync server your profile, insights, settings, or encryption key.</p>
               </div>
-              {syncConfiguration && <span className={`status-pill ${syncConfiguration.accessToken && syncConfiguration.secret ? 'ready' : ''}`}>{syncConfiguration.accessToken && syncConfiguration.secret ? 'Connected' : 'Locked'}</span>}
+              {syncConfiguration && <span className={`status-pill ${syncHasCredentials && !syncConfiguration.lastSyncError ? 'ready' : ''}`}>{syncStatus}</span>}
             </div>
 
             {!syncConfiguration ? (
@@ -1067,14 +1087,15 @@ function App() {
             ) : (
               <>
                 <Card className="sync-status-card">
-                  <div className="card-heading"><div><h2>{syncConfiguration.accessToken && syncConfiguration.secret ? 'Encrypted sync is active' : 'Pairing credentials are locked'}</h2><p>{syncConfiguration.accessToken && syncConfiguration.secret ? 'Changes to saved intelligence and confirmed memory sync automatically.' : 'Credentials were session-only and Chrome has restarted. Pair this browser again to resume.'}</p></div><span className="sync-lock" aria-hidden="true">{syncConfiguration.accessToken && syncConfiguration.secret ? '●' : '○'}</span></div>
+                  <div className="card-heading"><div><h2>{!syncHasCredentials ? 'Pairing credentials are locked' : syncConfiguration.lastSyncError ? 'Sync needs attention' : 'Encrypted sync is active'}</h2><p>{!syncHasCredentials ? 'Credentials were session-only and Chrome has restarted. Pair this browser again to resume.' : syncConfiguration.lastSyncError ? 'The last background or manual sync failed. Your local memory is still available; retry when the server is reachable.' : 'Changes to saved intelligence and confirmed memory sync automatically.'}</p>{syncConfiguration.lastSyncError && <p className="sync-error" role="alert">{syncConfiguration.lastSyncError}</p>}</div><span className="sync-lock" aria-hidden="true">{syncHasCredentials && !syncConfiguration.lastSyncError ? '●' : '○'}</span></div>
                   <dl className="sync-details">
                     <div><dt>Server</dt><dd>{syncConfiguration.serverUrl}</dd></div>
                     <div><dt>Vault</dt><dd>{syncConfiguration.vaultId}</dd></div>
+                    <div><dt>Sync status</dt><dd>{syncStatus}</dd></div>
                     <div><dt>Last sync</dt><dd>{syncConfiguration.lastSyncedAt ? new Date(syncConfiguration.lastSyncedAt).toLocaleString() : 'Not yet'}</dd></div>
                     <div><dt>Credential storage</dt><dd>{syncConfiguration.rememberCredentials ? 'Remembered in Chrome' : 'This session only'}</dd></div>
                   </dl>
-                  <div className="card-footer"><span>Cloud AI keys and website permissions never sync.</span><div className="heading-actions"><Button variant="secondary" disabled={syncBusy || !syncConfiguration.accessToken || !syncConfiguration.secret} onClick={() => void runSyncAction(syncNow, 'Encrypted memory is up to date.')}>{syncBusy ? 'Syncing…' : 'Sync now'}</Button><Button disabled={syncBusy || !syncConfiguration.accessToken || !syncConfiguration.secret} onClick={() => void copyPairingLink()}>Copy pairing link</Button></div></div>
+                  <div className="card-footer"><span>Cloud AI keys and website permissions never sync.</span><div className="heading-actions"><Button variant="secondary" disabled={syncBusy || !syncHasCredentials} onClick={() => void runSyncAction(syncNow, 'Encrypted memory is up to date.')}>{syncBusy ? 'Syncing…' : 'Sync now'}</Button><Button disabled={syncBusy || !syncHasCredentials} onClick={() => void copyPairingLink()}>Copy pairing link</Button></div></div>
                 </Card>
                 <Card>
                   <h2>Device and vault controls</h2>

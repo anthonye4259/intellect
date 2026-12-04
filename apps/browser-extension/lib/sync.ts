@@ -26,12 +26,13 @@ export interface SyncConfiguration {
   deviceId: string;
   revision: number;
   lastSyncedAt?: string;
+  lastSyncError?: string;
   rememberCredentials: boolean;
   accessToken?: string;
   secret?: string;
 }
 
-const CONFIGURATION_KEY = 'intellect.sync-config.v1';
+export const SYNC_CONFIGURATION_KEY = 'intellect.sync-config.v1';
 const CREDENTIALS_KEY = 'intellect.sync-credentials.v1';
 const TOMBSTONES_KEY = 'intellect.sync-tombstones.v1';
 const memory = new PersonalMemoryRepository(new ChromeStorageStore());
@@ -48,8 +49,8 @@ async function credentialsFrom(area: chrome.storage.StorageArea): Promise<{ acce
 }
 
 export async function getSyncConfiguration(): Promise<SyncConfiguration | undefined> {
-  const result = await chrome.storage.local.get(CONFIGURATION_KEY);
-  const metadata = result[CONFIGURATION_KEY] as Omit<SyncConfiguration, 'accessToken' | 'secret'> | undefined;
+  const result = await chrome.storage.local.get(SYNC_CONFIGURATION_KEY);
+  const metadata = result[SYNC_CONFIGURATION_KEY] as Omit<SyncConfiguration, 'accessToken' | 'secret'> | undefined;
   if (!metadata) return undefined;
   const [session, local] = await Promise.all([
     credentialsFrom(chrome.storage.session),
@@ -60,7 +61,7 @@ export async function getSyncConfiguration(): Promise<SyncConfiguration | undefi
 
 async function saveSyncConfiguration(configuration: SyncConfiguration): Promise<void> {
   const { accessToken, secret, ...metadata } = configuration;
-  await chrome.storage.local.set({ [CONFIGURATION_KEY]: metadata });
+  await chrome.storage.local.set({ [SYNC_CONFIGURATION_KEY]: metadata });
   const credentials = accessToken && secret ? { accessToken, secret } : {};
   if (configuration.rememberCredentials) {
     await Promise.all([
@@ -165,32 +166,51 @@ async function uploadEnvelope(
   return response.json() as Promise<EncryptedSyncEnvelope>;
 }
 
+function clearSyncError(configuration: SyncConfiguration): SyncConfiguration {
+  const { lastSyncError: _lastSyncError, ...withoutError } = configuration;
+  return withoutError;
+}
+
 export async function syncNow(): Promise<SyncConfiguration> {
-  let configuration = await getSyncConfiguration();
-  if (!configuration?.enabled || !configuration.accessToken || !configuration.secret) {
+  const loadedConfiguration = await getSyncConfiguration();
+  if (!loadedConfiguration?.enabled || !loadedConfiguration.accessToken || !loadedConfiguration.secret) {
     throw new Error('Sync is not connected on this device.');
   }
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const remoteEnvelope = await fetchEnvelope(configuration);
-    const local = await localPayload(configuration.deviceId);
-    const merged = remoteEnvelope
-      ? mergeSyncPayloads(local, await decryptSyncPayload(remoteEnvelope, configuration.secret))
-      : local;
-    const revision = remoteEnvelope?.revision ?? configuration.revision;
-    const saved = await uploadEnvelope(configuration, merged, revision);
-    if (!saved) continue;
-    await memory.replaceAll(merged.memory);
-    await applyPreferences(merged.settings);
-    await chrome.storage.local.set({ [TOMBSTONES_KEY]: merged.tombstones });
-    configuration = {
-      ...configuration,
-      revision: saved.revision,
-      lastSyncedAt: new Date().toISOString(),
-    };
-    await saveSyncConfiguration(configuration);
-    return configuration;
+  let configuration: SyncConfiguration = loadedConfiguration;
+  try {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const remoteEnvelope = await fetchEnvelope(configuration);
+      const local = await localPayload(configuration.deviceId);
+      const merged = remoteEnvelope
+        ? mergeSyncPayloads(local, await decryptSyncPayload(remoteEnvelope, configuration.secret!))
+        : local;
+      const revision = remoteEnvelope?.revision ?? configuration.revision;
+      const saved = await uploadEnvelope(configuration, merged, revision);
+      if (!saved) continue;
+      await memory.replaceAll(merged.memory);
+      await applyPreferences(merged.settings);
+      await chrome.storage.local.set({ [TOMBSTONES_KEY]: merged.tombstones });
+      configuration = {
+        ...clearSyncError(configuration),
+        revision: saved.revision,
+        lastSyncedAt: new Date().toISOString(),
+      };
+      await saveSyncConfiguration(configuration);
+      return configuration;
+    }
+    throw new Error('Sync changed on another device. Try again.');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Sync failed.';
+    try {
+      const current = await getSyncConfiguration();
+      if (current?.vaultId === configuration.vaultId) {
+        await saveSyncConfiguration({ ...current, lastSyncError: message });
+      }
+    } catch {
+      // The original sync error is more useful than a secondary storage error.
+    }
+    throw error;
   }
-  throw new Error('Sync changed on another device. Try again.');
 }
 
 export async function syncIfConnected(): Promise<SyncConfiguration | undefined> {
@@ -249,7 +269,7 @@ export function pairingLink(configuration: SyncConfiguration): string {
 
 export async function disconnectSync(): Promise<void> {
   await Promise.all([
-    chrome.storage.local.remove([CONFIGURATION_KEY, CREDENTIALS_KEY, TOMBSTONES_KEY]),
+    chrome.storage.local.remove([SYNC_CONFIGURATION_KEY, CREDENTIALS_KEY, TOMBSTONES_KEY]),
     chrome.storage.session.remove(CREDENTIALS_KEY),
   ]);
 }
