@@ -1,5 +1,26 @@
-import { createEmptyProfile, parseNaturalLanguageProfile } from '@intellect/personal-memory';
+import {
+  createEmptyProfile,
+  parseNaturalLanguageProfile,
+  PersonalMemoryRepository,
+  type KeyValueStore,
+} from '@intellect/personal-memory';
 import { describe, expect, it } from 'vitest';
+
+class MemoryStore implements KeyValueStore {
+  private readonly values = new Map<string, unknown>();
+
+  async get<T>(key: string): Promise<T | undefined> {
+    return this.values.get(key) as T | undefined;
+  }
+
+  async set<T>(key: string, value: T): Promise<void> {
+    this.values.set(key, value);
+  }
+
+  async remove(key: string): Promise<void> {
+    this.values.delete(key);
+  }
+}
 
 describe('natural-language onboarding', () => {
   it('creates an editable draft without inventing sensitive traits', () => {
@@ -13,5 +34,49 @@ describe('natural-language onboarding', () => {
     expect(draft.learningObjectives.join(' ')).toContain('robotics');
     expect(draft.informationPreferences.join(' ')).toContain('concise bullet points');
     expect(JSON.stringify(draft).toLowerCase()).not.toContain('religion');
+  });
+});
+
+describe('memory editing', () => {
+  it('updates editable fields while preserving provenance and approval state', async () => {
+    const repository = new PersonalMemoryRepository(new MemoryStore());
+    await repository.upsertRecord({
+      id: 'memory-1',
+      category: 'interest',
+      content: 'Robotics',
+      status: 'confirmed',
+      confidence: 1,
+      source: 'manual',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    const updated = await repository.updateRecord('memory-1', {
+      content: '  Tactile robotics research  ',
+      category: 'project',
+    });
+
+    expect(updated?.content).toBe('Tactile robotics research');
+    expect(updated?.category).toBe('project');
+    expect(updated?.status).toBe('confirmed');
+    expect(updated?.source).toBe('manual');
+    expect(updated?.createdAt).toBe('2026-01-01T00:00:00.000Z');
+    expect(updated?.updatedAt).not.toBe('2026-01-01T00:00:00.000Z');
+  });
+
+  it('rejects empty memory text and unknown records', async () => {
+    const repository = new PersonalMemoryRepository(new MemoryStore());
+    await expect(repository.updateRecord('missing', { content: 'Anything', category: 'interest' })).resolves.toBeUndefined();
+    await repository.upsertRecord({
+      id: 'memory-2',
+      category: 'goal',
+      content: 'Ship the prototype',
+      status: 'inferred',
+      confidence: 0.7,
+      source: 'feedback',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    await expect(repository.updateRecord('memory-2', { content: '   ', category: 'goal' })).rejects.toThrow();
   });
 });

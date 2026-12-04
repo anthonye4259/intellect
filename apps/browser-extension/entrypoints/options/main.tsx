@@ -66,6 +66,18 @@ const FREE_CHAT_OPTIONS: Array<{
   { id: 'ollama', title: 'Ollama Private', description: 'Unlimited on your computer · no cloud' },
 ];
 
+const MEMORY_CATEGORIES: Array<{ value: MemoryRecord['category']; label: string }> = [
+  { value: 'interest', label: 'Interest' },
+  { value: 'goal', label: 'Goal' },
+  { value: 'project', label: 'Project' },
+  { value: 'knowledge', label: 'Knowledge' },
+  { value: 'preference', label: 'Preference' },
+  { value: 'person', label: 'Person' },
+  { value: 'organization', label: 'Organization' },
+  { value: 'decision', label: 'Decision' },
+  { value: 'challenge', label: 'Challenge' },
+];
+
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="field">
@@ -136,6 +148,9 @@ function App() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [intelligenceSaving, setIntelligenceSaving] = useState(false);
   const [memoryBusyId, setMemoryBusyId] = useState<string>();
+  const [memoryEditingId, setMemoryEditingId] = useState<string>();
+  const [memoryEditContent, setMemoryEditContent] = useState('');
+  const [memoryEditCategory, setMemoryEditCategory] = useState<MemoryRecord['category']>('interest');
   const [actionBusy, setActionBusy] = useState<'refresh' | 'toggle' | 'clear' | undefined>();
   const [privacyBusy, setPrivacyBusy] = useState<'enable' | 'revoke' | undefined>();
   const [busy, setBusy] = useState(true);
@@ -498,6 +513,45 @@ function App() {
     }
   };
 
+  const beginMemoryEdit = (record: MemoryRecord) => {
+    setMemoryEditingId(record.id);
+    setMemoryEditContent(record.content);
+    setMemoryEditCategory(record.category);
+  };
+
+  const cancelMemoryEdit = () => {
+    setMemoryEditingId(undefined);
+    setMemoryEditContent('');
+    setMemoryEditCategory('interest');
+  };
+
+  const saveMemoryEdit = async (record: MemoryRecord) => {
+    if (!memoryEditContent.trim()) {
+      setNotice({ tone: 'error', text: 'Add a short memory before saving.' });
+      return;
+    }
+    if (memoryBusyId) return;
+    setMemoryBusyId(record.id);
+    try {
+      const updated = await memory.updateRecord(record.id, {
+        content: memoryEditContent,
+        category: memoryEditCategory,
+      });
+      if (!updated) throw new Error('That memory no longer exists.');
+      const snapshot = await memory.exportAll();
+      await semanticMemory.sync(snapshot);
+      await clearAnalysisCache();
+      setRecords(snapshot.records);
+      cancelMemoryEdit();
+      setNotice({ tone: 'success', text: 'Memory updated.' });
+      void syncIfConnected().catch(() => undefined);
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not update that memory.' });
+    } finally {
+      setMemoryBusyId(undefined);
+    }
+  };
+
   const deleteMemoryRecord = async (id: string) => {
     if (memoryBusyId) return;
     setMemoryBusyId(id);
@@ -847,6 +901,43 @@ function App() {
 
   if (busy || !profile) return <div className="loading-page"><Spinner label="Opening your private workspace" /></div>;
 
+  const renderMemoryCard = (record: MemoryRecord) => {
+    const memoryBusy = memoryBusyId === record.id;
+    const editing = memoryEditingId === record.id;
+    return (
+      <Card key={record.id}>
+        {editing ? (
+          <div className="memory-edit-form">
+            <Field label="Memory" hint="Keep it specific and useful. Maximum 500 characters.">
+              <textarea rows={3} maxLength={500} value={memoryEditContent} onChange={(event) => setMemoryEditContent(event.target.value)} />
+            </Field>
+            <Field label="Category">
+              <select value={memoryEditCategory} onChange={(event) => setMemoryEditCategory(event.target.value as MemoryRecord['category'])}>
+                {MEMORY_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
+              </select>
+            </Field>
+            <div className="memory-actions">
+              <Button disabled={memoryBusyId !== undefined} onClick={() => void saveMemoryEdit(record)}>{memoryBusy ? 'Saving…' : 'Save changes'}</Button>
+              <Button variant="quiet" disabled={memoryBusyId !== undefined} onClick={cancelMemoryEdit}>Cancel</Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div>
+              <span className="insight-date">{record.status === 'inferred' ? 'Suggested from explicit feedback' : record.category}</span>
+              <h3>{record.content}</h3>
+              {record.status === 'inferred' ? <p>Confidence {Math.round(record.confidence * 100)}% · This is not used until you approve it.</p> : <p>Updated {new Date(record.updatedAt).toLocaleDateString()} · Used for personalization.</p>}
+            </div>
+            <div className="memory-actions">
+              <Button variant="quiet" disabled={memoryBusyId !== undefined} onClick={() => beginMemoryEdit(record)}>Edit</Button>
+              {record.status === 'inferred' ? <><Button disabled={memoryBusyId !== undefined} onClick={() => void setMemoryStatus(record.id, 'confirmed')}>{memoryBusy ? 'Saving…' : 'Confirm'}</Button><Button variant="quiet" disabled={memoryBusyId !== undefined} onClick={() => void deleteMemoryRecord(record.id)}>{memoryBusy ? 'Working…' : 'Dismiss'}</Button></> : <><Button variant="quiet" disabled={memoryBusyId !== undefined} onClick={() => void setMemoryStatus(record.id, 'inferred')}>{memoryBusy ? 'Saving…' : 'Review again'}</Button><Button variant="danger" disabled={memoryBusyId !== undefined} onClick={() => void deleteMemoryRecord(record.id)}>{memoryBusy ? 'Deleting…' : 'Delete'}</Button></>}
+            </div>
+          </>
+        )}
+      </Card>
+    );
+  };
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -1008,8 +1099,8 @@ function App() {
             <div className="page-heading"><div><p className="eyebrow">Ownership</p><h1>Your memory, in plain sight.</h1><p>Inspect, export, or erase the assistant’s local state at any time.</p></div><div className="heading-actions"><Button variant="secondary" disabled={memoryBusyId !== undefined} onClick={exportMemory}>Export JSON</Button><Button variant="danger" disabled={memoryBusyId !== undefined} onClick={deleteMemory}>{memoryBusyId === 'all' ? 'Deleting…' : 'Delete all'}</Button></div></div>
             <div className="metrics"><Card><span>Saved insights</span><strong>{insights.length}</strong></Card><Card><span>Confirmed memories</span><strong>{records.filter((record) => record.status === 'confirmed').length}</strong><small>Used for personalization</small></Card><Card><span>Proposals to review</span><strong>{records.filter((record) => record.status === 'inferred').length}</strong><small>Never used until confirmed</small></Card></div>
             <div className="section-title"><div><h2>Memory proposals</h2><p>Useful feedback can suggest a memory. You decide whether it becomes part of your confirmed context.</p></div></div>
-            {records.filter((record) => record.status === 'inferred').length === 0 ? <Card className="empty-memory compact-empty"><span>○</span><h2>No proposals waiting</h2><p>Nothing is silently added to your profile.</p></Card> : <div className="memory-proposals">{records.filter((record) => record.status === 'inferred').map((record) => { const memoryBusy = memoryBusyId === record.id; return <Card key={record.id}><div><span className="insight-date">Suggested from explicit feedback</span><h3>{record.content}</h3><p>Confidence {Math.round(record.confidence * 100)}% · This is not used until you approve it.</p></div><div className="memory-actions"><Button disabled={memoryBusyId !== undefined} onClick={() => void setMemoryStatus(record.id, 'confirmed')}>{memoryBusy ? 'Saving…' : 'Confirm'}</Button><Button variant="quiet" disabled={memoryBusyId !== undefined} onClick={() => void deleteMemoryRecord(record.id)}>{memoryBusy ? 'Working…' : 'Dismiss'}</Button></div></Card>; })}</div>}
-            {records.some((record) => record.status === 'confirmed') && <><div className="section-title"><div><h2>Confirmed memories</h2><p>Additional context you explicitly approved.</p></div></div><div className="memory-proposals">{records.filter((record) => record.status === 'confirmed').map((record) => { const memoryBusy = memoryBusyId === record.id; return <Card key={record.id}><div><span className="insight-date">{record.category}</span><h3>{record.content}</h3></div><div className="memory-actions"><Button variant="quiet" disabled={memoryBusyId !== undefined} onClick={() => void setMemoryStatus(record.id, 'inferred')}>{memoryBusy ? 'Saving…' : 'Review again'}</Button><Button variant="danger" disabled={memoryBusyId !== undefined} onClick={() => void deleteMemoryRecord(record.id)}>{memoryBusy ? 'Deleting…' : 'Delete'}</Button></div></Card>; })}</div></>}
+            {records.filter((record) => record.status === 'inferred').length === 0 ? <Card className="empty-memory compact-empty"><span>○</span><h2>No proposals waiting</h2><p>Nothing is silently added to your profile.</p></Card> : <div className="memory-proposals">{records.filter((record) => record.status === 'inferred').map(renderMemoryCard)}</div>}
+            {records.some((record) => record.status === 'confirmed') && <><div className="section-title"><div><h2>Confirmed memories</h2><p>Additional context you explicitly approved.</p></div></div><div className="memory-proposals">{records.filter((record) => record.status === 'confirmed').map(renderMemoryCard)}</div></>}
             <div className="section-title"><div><h2>Saved intelligence</h2><p>Source-backed items you explicitly kept.</p></div><span className="section-count">{insights.length} {insights.length === 1 ? 'item' : 'items'}</span></div>
             {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <>
               <div className="memory-toolbar"><input aria-label="Search saved intelligence" value={insightQuery} onChange={(event) => setInsightQuery(event.target.value)} placeholder="Search saved intelligence" /><div className="segmented" aria-label="Saved intelligence filter"><button type="button" className={insightFilter === 'all' ? 'active' : ''} onClick={() => setInsightFilter('all')}>All ({insights.length})</button><button type="button" className={insightFilter === 'useful' ? 'active' : ''} onClick={() => setInsightFilter('useful')}>Useful ({insightCounts.useful})</button><button type="button" className={insightFilter === 'not-useful' ? 'active' : ''} onClick={() => setInsightFilter('not-useful')}>Not useful ({insightCounts.notUseful})</button></div></div>

@@ -38,6 +38,19 @@ export type MemoryCategory =
   | 'decision'
   | 'challenge';
 
+const memoryCategorySchema = z.enum([
+  'interest',
+  'goal',
+  'project',
+  'knowledge',
+  'preference',
+  'person',
+  'organization',
+  'decision',
+  'challenge',
+]);
+const memoryContentSchema = z.string().trim().min(1).max(500);
+
 export interface MemoryRecord {
   id: string;
   category: MemoryCategory;
@@ -325,6 +338,27 @@ export class PersonalMemoryRepository {
     const next = records.filter((item) => item.id !== record.id);
     next.unshift({ ...record, updatedAt: new Date().toISOString() });
     await this.store.set(MEMORY_KEYS.records, next.slice(0, 500));
+  }
+
+  /**
+   * Updates only the user-editable parts of a memory record. Keeping this
+   * narrow prevents the settings UI from accidentally changing provenance,
+   * confidence, or timestamps that are owned by the memory pipeline.
+   */
+  async updateRecord(
+    id: string,
+    changes: Pick<MemoryRecord, 'content' | 'category'>,
+  ): Promise<MemoryRecord | undefined> {
+    const records = await this.listRecords();
+    const existing = records.find((record) => record.id === id);
+    if (!existing) return undefined;
+    const updated: MemoryRecord = {
+      ...existing,
+      content: memoryContentSchema.parse(changes.content),
+      category: memoryCategorySchema.parse(changes.category),
+    };
+    await this.upsertRecord(updated);
+    return updated;
   }
 
   async deleteRecord(id: string): Promise<void> {
