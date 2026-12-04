@@ -15,6 +15,10 @@ The simplest laptop build is the Chrome extension. It works on macOS, Windows, a
 
 The extension works immediately with private local relevance, highlights, summaries, memory, notes, tasks, and guarded action plans. A model is optional.
 
+## If you do not want to install an extension
+
+Use the [no-extension bookmarklet](https://anthonye4259.github.io/intellect/bookmarklet.html) for one-click analysis of the page you are currently reading. It is useful for occasional research, but browser security means it cannot monitor every tab or draw automatic in-page highlights. Those features require the extension to be installed once.
+
 ## Optional conversation model
 
 The local path does not need an API key. Add a model only when you want page chat or deeper explanations:

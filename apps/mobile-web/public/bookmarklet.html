@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Use Intellect without an extension</title>
+    <style>
+      :root { color: #202124; background: #f8f4ed; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; }
+      body { box-sizing: border-box; max-width: 680px; margin: 0 auto; padding: 72px 24px; }
+      .eyebrow { color: #6c6f76; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+      h1 { max-width: 520px; margin: 12px 0 16px; font: 700 clamp(36px, 8vw, 64px)/.98 Georgia, "Times New Roman", serif; letter-spacing: -.05em; }
+      p { max-width: 540px; color: #5d6169; font-size: 17px; }
+      .card { margin-top: 36px; padding: 24px; border: 1px solid #e3ded5; border-radius: 22px; background: rgba(255,255,255,.62); box-shadow: 0 18px 50px rgba(54, 44, 29, .08); }
+      .bookmarklet { display: inline-flex; align-items: center; min-height: 46px; padding: 0 18px; border-radius: 999px; color: #fff; background: #202124; font-weight: 700; text-decoration: none; }
+      .bookmarklet:focus-visible { outline: 3px solid #7d9cff; outline-offset: 4px; }
+      ol { margin: 18px 0 0; padding-left: 22px; color: #5d6169; }
+      li + li { margin-top: 8px; }
+      small { display: block; margin-top: 18px; color: #7b7e84; }
+      code { padding: 2px 5px; border-radius: 5px; background: #ece8df; font-size: .9em; }
+    </style>
+  </head>
+  <body>
+    <div class="eyebrow">Intellect · no extension</div>
+    <h1>Analyze the page you are on.</h1>
+    <p>Drag the button below into your bookmarks bar. When you are reading something useful, click it to open Intellect with the page title, URL, and visible text.</p>
+    <div class="card">
+      <a
+        class="bookmarklet"
+        href="javascript:(()=>{const t=(document.body?.innerText||'').replace(/\s+/g,' ').trim().slice(0,6000);const p=new URL('https://anthonye4259.github.io/intellect/');p.searchParams.set('shared','1');p.searchParams.set('title',document.title);p.searchParams.set('url',location.href);p.searchParams.set('text',t);window.open(p.toString(),'_blank','noopener,noreferrer')})()"
+      >Send current page to Intellect</a>
+      <ol>
+        <li>Show your bookmarks bar with <code>⌘⇧B</code> on Mac or <code>Ctrl+Shift+B</code> on Windows/Linux.</li>
+        <li>Drag the button onto that bar.</li>
+        <li>Click it on any ordinary web page. Intellect opens in a new tab.</li>
+      </ol>
+      <small>This is a manual fallback. It does not monitor tabs or draw highlights. For automatic awareness and in-page highlights, install the Intellect browser extension once.</small>
+    </div>
+  </body>
+</html>

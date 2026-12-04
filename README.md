@@ -62,6 +62,8 @@ No Terminal, account, model download, or API key is needed. Store publication wi
 
 For a copy-paste checklist, see [Install Intellect on a laptop](docs/INSTALL_LAPTOP.md).
 
+If you do not want to install an extension, use the [no-extension bookmarklet](docs/NO_EXTENSION.md) for one-click manual page analysis. Automatic tab awareness and in-page highlights require the extension because Chrome does not let a normal website inspect or draw over other tabs.
+
 ### macOS companion
 
 1. Open `Intellect-0.9.1-macOS.dmg` from the latest release.
