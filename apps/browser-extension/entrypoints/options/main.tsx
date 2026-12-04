@@ -158,6 +158,9 @@ function App() {
   const [insightActionId, setInsightActionId] = useState<string>();
   const [insightQuery, setInsightQuery] = useState('');
   const [insightFilter, setInsightFilter] = useState<'all' | 'useful' | 'not-useful'>('all');
+  const [relatedInsightId, setRelatedInsightId] = useState<string>();
+  const [relatedInsights, setRelatedInsights] = useState<Record<string, SavedInsight[]>>({});
+  const [relatedBusyId, setRelatedBusyId] = useState<string>();
   const [workspaceQuery, setWorkspaceQuery] = useState('');
   const [workspaceView, setWorkspaceView] = useState<'open' | 'all' | 'done'>('open');
 
@@ -531,6 +534,36 @@ function App() {
       setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not delete that insight.' });
     } finally {
       setInsightActionId(undefined);
+    }
+  };
+
+  const findRelatedInsights = async (insight: SavedInsight) => {
+    if (relatedInsightId === insight.id) {
+      setRelatedInsightId(undefined);
+      return;
+    }
+    setRelatedInsightId(insight.id);
+    if (relatedInsights[insight.id]) return;
+    setRelatedBusyId(insight.id);
+    try {
+      const snapshot = await memory.exportAll();
+      await semanticMemory.sync(snapshot);
+      const matches = await semanticMemory.search(
+        `${insight.title}. ${insight.summary}. ${insight.whyItMatters}`.slice(0, 8_000),
+        8,
+      );
+      const byId = new Map(insights.map((candidate) => [candidate.id, candidate]));
+      const related = matches
+        .filter((match) => match.document.kind === 'saved-insight' && match.document.sourceId !== insight.id)
+        .map((match) => byId.get(match.document.sourceId))
+        .filter((candidate): candidate is SavedInsight => Boolean(candidate))
+        .slice(0, 3);
+      setRelatedInsights((current) => ({ ...current, [insight.id]: related }));
+    } catch (error) {
+      setRelatedInsightId(undefined);
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not find related intelligence.' });
+    } finally {
+      setRelatedBusyId(undefined);
     }
   };
 
@@ -980,7 +1013,7 @@ function App() {
             <div className="section-title"><div><h2>Saved intelligence</h2><p>Source-backed items you explicitly kept.</p></div><span className="section-count">{insights.length} {insights.length === 1 ? 'item' : 'items'}</span></div>
             {insights.length === 0 ? <Card className="empty-memory"><span>⌁</span><h2>No saved insights yet</h2><p>Save an insight from the webpage panel and it will appear here.</p></Card> : <>
               <div className="memory-toolbar"><input aria-label="Search saved intelligence" value={insightQuery} onChange={(event) => setInsightQuery(event.target.value)} placeholder="Search saved intelligence" /><div className="segmented" aria-label="Saved intelligence filter"><button type="button" className={insightFilter === 'all' ? 'active' : ''} onClick={() => setInsightFilter('all')}>All ({insights.length})</button><button type="button" className={insightFilter === 'useful' ? 'active' : ''} onClick={() => setInsightFilter('useful')}>Useful ({insightCounts.useful})</button><button type="button" className={insightFilter === 'not-useful' ? 'active' : ''} onClick={() => setInsightFilter('not-useful')}>Not useful ({insightCounts.notUseful})</button></div></div>
-              {visibleInsights.length === 0 ? <Card className="empty-memory compact-empty"><span>⌕</span><h2>No matching saved intelligence</h2><p>Try a different search or feedback filter.</p></Card> : <div className="insight-list">{visibleInsights.map((insight) => { const insightBusy = Boolean(insightActionId?.startsWith(`${insight.id}:`)); return <Card key={insight.id}><div><span className="insight-date">{new Date(insight.createdAt).toLocaleDateString()}</span><h3>{insight.title}</h3><p>{insight.whyItMatters}</p><a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a></div><div className="memory-actions insight-actions">{insight.feedback && <span className="status-pill">{insight.feedback}</span>}<Button variant="quiet" disabled={insightBusy} onClick={() => void saveInsightToWorkspace(insight, 'note')}>Note</Button><Button variant="secondary" disabled={insightBusy} onClick={() => void saveInsightToWorkspace(insight, 'task')}>Task</Button><Button variant="quiet" disabled={insightBusy} onClick={() => void deleteSavedInsight(insight.id)}>Delete</Button></div></Card>; })}</div>}
+              {visibleInsights.length === 0 ? <Card className="empty-memory compact-empty"><span>⌕</span><h2>No matching saved intelligence</h2><p>Try a different search or feedback filter.</p></Card> : <div className="insight-list">{visibleInsights.map((insight) => { const insightBusy = Boolean(insightActionId?.startsWith(`${insight.id}:`)); const related = relatedInsights[insight.id] ?? []; return <Card key={insight.id}><div><span className="insight-date">{new Date(insight.createdAt).toLocaleDateString()}</span><h3>{insight.title}</h3><p>{insight.whyItMatters}</p><a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a>{relatedInsightId === insight.id && <div className="related-insights"><span className="related-label">Related saved intelligence</span>{related.length === 0 ? <p className="related-empty">No close matches yet.</p> : related.map((item) => <a className="related-item" key={item.id} href={item.url} target="_blank" rel="noreferrer"><strong>{item.title}</strong><small>{item.whyItMatters}</small></a>)}</div>}</div><div className="memory-actions insight-actions">{insight.feedback && <span className="status-pill">{insight.feedback}</span>}<Button variant="quiet" disabled={insightBusy || relatedBusyId !== undefined} onClick={() => void findRelatedInsights(insight)}>{relatedBusyId === insight.id ? 'Finding…' : relatedInsightId === insight.id ? 'Hide related' : 'Related'}</Button><Button variant="quiet" disabled={insightBusy} onClick={() => void saveInsightToWorkspace(insight, 'note')}>Note</Button><Button variant="secondary" disabled={insightBusy} onClick={() => void saveInsightToWorkspace(insight, 'task')}>Task</Button><Button variant="quiet" disabled={insightBusy} onClick={() => void deleteSavedInsight(insight.id)}>Delete</Button></div></Card>; })}</div>}
             </>}
           </section>
         )}

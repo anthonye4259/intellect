@@ -163,3 +163,12 @@ textarea, input, select { border-color: var(--line); background: var(--card); }
   .workspace-kind-task { color: #ffd18a; background: #49361e; }
   .workspace-kind-note { color: #9ee5d5; background: #1f3b36; }
 }
+
+.related-insights { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.related-label { display: block; margin-bottom: 8px; color: var(--muted); font-size: 9px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.related-item { display: block; padding: 8px 9px; margin-top: 5px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); color: var(--ink) !important; text-decoration: none; }
+.related-item:hover { border-color: rgba(0,113,227,.36); }
+.related-item strong, .related-item small { display: block; }
+.related-item strong { font-size: 11px; }
+.related-item small { margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.4; }
+.related-empty { margin: 0 !important; color: var(--muted); font-size: 10px !important; }
