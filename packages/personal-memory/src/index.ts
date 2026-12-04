@@ -77,6 +77,12 @@ export interface SavedInsight {
   feedback?: 'useful' | 'not-useful';
 }
 
+export interface SavedInsightCluster {
+  id: string;
+  label: string;
+  insights: SavedInsight[];
+}
+
 export type WorkspaceItemKind = 'note' | 'task';
 export type WorkspaceItemStatus = 'open' | 'done';
 
@@ -198,6 +204,44 @@ export function cosineSimilarity(left: number[], right: number[]): number {
     score += (left[index] ?? 0) * (right[index] ?? 0);
   }
   return score;
+}
+
+/**
+ * Groups repeated saved signals using the local feature-hashing embeddings.
+ * This is intentionally ephemeral: it returns a view model and never writes
+ * memory or changes feedback/approval state.
+ */
+export function clusterSavedInsights(
+  insights: SavedInsight[],
+  minimumSimilarity = 0.18,
+): SavedInsightCluster[] {
+  if (insights.length < 2) return [];
+  const embeddings = new Map(insights.map((insight) => [
+    insight.id,
+    embedTextLocal(`${insight.title}. ${insight.summary}. ${insight.whyItMatters}`),
+  ]));
+  const remaining = new Set(insights.map((insight) => insight.id));
+  const clusters: SavedInsightCluster[] = [];
+
+  for (const representative of insights) {
+    if (!remaining.has(representative.id)) continue;
+    const representativeEmbedding = embeddings.get(representative.id);
+    if (!representativeEmbedding) continue;
+    const members = insights.filter((candidate) => {
+      if (!remaining.has(candidate.id)) return false;
+      const candidateEmbedding = embeddings.get(candidate.id);
+      return Boolean(candidateEmbedding && cosineSimilarity(representativeEmbedding, candidateEmbedding) >= minimumSimilarity);
+    });
+    if (members.length < 2) continue;
+    members.forEach((member) => remaining.delete(member.id));
+    clusters.push({
+      id: `cluster:${representative.id}`,
+      label: representative.title,
+      insights: members,
+    });
+  }
+
+  return clusters;
 }
 
 export class LocalVectorIndex {
