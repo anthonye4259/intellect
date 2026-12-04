@@ -57,6 +57,13 @@ export interface ActionLogEntry {
   createdAt: string;
   message: string;
   destination?: string;
+  undo?: ActionUndo;
+}
+
+export interface ActionUndo {
+  kind: 'workspace';
+  itemId: string;
+  state: 'available' | 'undone';
 }
 
 export interface ActionValidationResult {
@@ -302,6 +309,7 @@ export function createActionLogEntry(
   status: ActionStatus,
   message: string,
   destination?: string,
+  undo?: ActionUndo,
   now = new Date(),
 ): ActionLogEntry {
   return {
@@ -314,5 +322,6 @@ export function createActionLogEntry(
     createdAt: now.toISOString(),
     message: compact(message, 500),
     ...(destination ? { destination } : {}),
+    ...(undo ? { undo } : {}),
   };
 }

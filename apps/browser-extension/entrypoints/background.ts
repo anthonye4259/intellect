@@ -36,6 +36,7 @@ import {
   saveSettings,
   SETTINGS_KEY,
   setCachedAnalysis,
+  updateActionLog,
 } from '../lib/storage';
 
 const memory = new PersonalMemoryRepository(new ChromeStorageStore());
@@ -147,6 +148,28 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
     return { ok: true, actionLog: await getActionLog() };
   }
 
+  if (request.type === 'UNDO_ACTION') {
+    const entry = (await getActionLog()).find((candidate) => candidate.id === request.actionLogId);
+    if (!entry?.undo || entry.undo.kind !== 'workspace') {
+      return { ok: false, error: 'This action cannot be undone.', code: 'UNDO_UNAVAILABLE' };
+    }
+    if (entry.undo.state === 'undone') {
+      return { ok: false, error: 'This action has already been undone.', code: 'UNDO_COMPLETE' };
+    }
+    try {
+      await memory.deleteWorkspaceItem(entry.undo.itemId);
+      await semanticMemory.sync(await memory.exportAll());
+      void syncIfConnected().catch(() => undefined);
+      await updateActionLog(entry.id, {
+        message: `${entry.message} Undone from action history.`,
+        undo: { ...entry.undo, state: 'undone' },
+      });
+      return { ok: true, message: 'The local item was removed.' };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Could not undo that action.', code: 'UNDO_FAILED' };
+    }
+  }
+
   if (request.type === 'CLEAR_ACTION_LOG') {
     await clearActionLog();
     return { ok: true, message: 'Action history cleared.' };
@@ -199,6 +222,8 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
           request.action.input.kind === 'create_task'
             ? 'Task saved in the local Next steps inbox.'
             : 'Note saved in the local Next steps inbox.',
+          undefined,
+          { kind: 'workspace', itemId: item.id, state: 'available' },
         );
         await recordActionLog(completed);
         return { ok: true, execution: completed };

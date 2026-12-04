@@ -246,6 +246,17 @@ export async function recordActionLog(entry: ActionLogEntry): Promise<void> {
   await chrome.storage.local.set({ [ACTION_LOG_KEY]: [entry, ...existing].slice(0, 100) });
 }
 
+export async function updateActionLog(id: string, patch: Partial<ActionLogEntry>): Promise<ActionLogEntry | undefined> {
+  const existing = await getActionLog();
+  const current = existing.find((entry) => entry.id === id);
+  if (!current) return undefined;
+  const updated = { ...current, ...patch };
+  await chrome.storage.local.set({
+    [ACTION_LOG_KEY]: existing.map((entry) => (entry.id === id ? updated : entry)),
+  });
+  return updated;
+}
+
 export async function clearActionLog(): Promise<void> {
   await chrome.storage.local.remove(ACTION_LOG_KEY);
 }

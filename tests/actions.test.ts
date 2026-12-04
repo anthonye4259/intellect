@@ -1,6 +1,7 @@
 import {
   authorizeAction,
   buildActionDestination,
+  createActionLogEntry,
   planAgentActions,
   validateActionProposal,
   type AgentPlanningContext,
@@ -56,5 +57,18 @@ describe('guarded action engine', () => {
     const action = planAgentActions(context)[0]!;
     const unsafe = { ...action, source: { ...action.source, url: 'javascript:alert(1)' } };
     expect(validateActionProposal(unsafe).ok).toBe(false);
+  });
+
+  it('records a reversible token for local workspace actions', () => {
+    const task = planAgentActions(context, new Date('2026-01-01T12:00:00.000Z')).find((action) => action.tool === 'create_task')!;
+    const log = createActionLogEntry(
+      task,
+      'completed',
+      'Task saved locally.',
+      undefined,
+      { kind: 'workspace', itemId: 'workspace:task-1', state: 'available' },
+      new Date('2026-01-01T12:01:00.000Z'),
+    );
+    expect(log.undo).toEqual({ kind: 'workspace', itemId: 'workspace:task-1', state: 'available' });
   });
 });

@@ -19,6 +19,7 @@ export type RuntimeRequest =
   | { type: 'PLAN_ACTIONS'; context: AgentPlanningContext }
   | { type: 'EXECUTE_ACTION'; action: AgentActionProposal; confirmed: boolean }
   | { type: 'GET_ACTION_LOG' }
+  | { type: 'UNDO_ACTION'; actionLogId: string }
   | { type: 'CLEAR_ACTION_LOG' }
   | { type: 'TEST_PROVIDER'; providerId: ProviderId }
   | { type: 'CHECK_MAC_BRIDGE' }

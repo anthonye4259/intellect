@@ -141,6 +141,7 @@ function App() {
   const [actionLog, setActionLog] = useState<ActionLogEntry[]>([]);
   const [actionQuery, setActionQuery] = useState('');
   const [actionFilter, setActionFilter] = useState<'all' | 'completed' | 'rejected' | 'failed'>('all');
+  const [actionUndoBusyId, setActionUndoBusyId] = useState<string>();
   const [onboardingText, setOnboardingText] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [rememberKey, setRememberKey] = useState(false);
@@ -899,6 +900,24 @@ function App() {
     }
   };
 
+  const undoAgentAction = async (entry: ActionLogEntry) => {
+    if (actionUndoBusyId || !entry.undo || entry.undo.state === 'undone') return;
+    setActionUndoBusyId(entry.id);
+    try {
+      const response = await sendRuntimeMessage({ type: 'UNDO_ACTION', actionLogId: entry.id });
+      if (!response.ok) {
+        setNotice({ tone: 'error', text: response.error });
+        return;
+      }
+      await refreshActionLog();
+      setNotice({ tone: 'success', text: response.ok && 'message' in response ? response.message : 'The local item was removed.' });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not undo that action.' });
+    } finally {
+      setActionUndoBusyId(undefined);
+    }
+  };
+
   if (busy || !profile) return <div className="loading-page"><Spinner label="Opening your private workspace" /></div>;
 
   const renderMemoryCard = (record: MemoryRecord) => {
@@ -1060,7 +1079,7 @@ function App() {
             <div className="section-title"><div><h2>Local action history</h2><p>The latest 100 attempts are kept in this browser.</p></div><span className="section-count">{actionLog.length} {actionLog.length === 1 ? 'attempt' : 'attempts'}</span></div>
             {actionLog.length === 0 ? <Card className="empty-memory compact-empty"><span>→</span><h2>No actions yet</h2><p>Open Intellect on a webpage, choose Plan actions, then select an allowlisted action.</p></Card> : <>
               <div className="memory-toolbar"><input aria-label="Search action history" value={actionQuery} onChange={(event) => setActionQuery(event.target.value)} placeholder="Search action history" /><div className="segmented" aria-label="Action history filter"><button type="button" className={actionFilter === 'all' ? 'active' : ''} onClick={() => setActionFilter('all')}>All ({actionLog.length})</button><button type="button" className={actionFilter === 'completed' ? 'active' : ''} onClick={() => setActionFilter('completed')}>Completed ({actionSummary.completed})</button><button type="button" className={actionFilter === 'rejected' ? 'active' : ''} onClick={() => setActionFilter('rejected')}>Rejected ({actionSummary.rejected})</button><button type="button" className={actionFilter === 'failed' ? 'active' : ''} onClick={() => setActionFilter('failed')}>Failed ({actionSummary.failed})</button></div></div>
-              {visibleActionLog.length === 0 ? <Card className="empty-memory compact-empty"><span>⌕</span><h2>No matching actions</h2><p>Try a different search or status filter.</p></Card> : <div className="action-log">{visibleActionLog.map((entry) => <Card key={entry.id}><div><span className="insight-date">{new Date(entry.createdAt).toLocaleString()} · {entry.risk} risk</span><h3>{entry.title}</h3><p>{entry.message}</p></div><span className={`status-pill ${entry.status === 'completed' ? 'ready' : ''}`}>{entry.status}</span></Card>)}</div>}
+              {visibleActionLog.length === 0 ? <Card className="empty-memory compact-empty"><span>⌕</span><h2>No matching actions</h2><p>Try a different search or status filter.</p></Card> : <div className="action-log">{visibleActionLog.map((entry) => <Card key={entry.id}><div><span className="insight-date">{new Date(entry.createdAt).toLocaleString()} · {entry.risk} risk</span><h3>{entry.title}</h3><p>{entry.message}</p></div><div className="action-log-controls"><span className={`status-pill ${entry.status === 'completed' ? 'ready' : ''}`}>{entry.status}</span>{entry.undo?.state === 'available' && <Button variant="quiet" disabled={actionUndoBusyId !== undefined} onClick={() => void undoAgentAction(entry)}>{actionUndoBusyId === entry.id ? 'Undoing…' : 'Undo'}</Button>}</div></Card>)}</div>}
             </>}
             {actionLog.length > 0 && <div className="bottom-actions"><Button variant="quiet" disabled={actionBusy !== undefined} onClick={() => void clearAgentHistory()}>{actionBusy === 'clear' ? 'Clearing…' : 'Clear action history'}</Button></div>}
           </section>
