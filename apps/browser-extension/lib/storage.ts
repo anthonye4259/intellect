@@ -40,6 +40,10 @@ const PROVIDER_KEYS_KEY = 'intellect.provider-keys.v1';
 const DAILY_USAGE_KEY = 'intellect.usage.v1';
 const CACHE_KEY = 'intellect.analysis-cache.v1';
 const ACTION_LOG_KEY = 'intellect.action-log.v1';
+const PROVIDER_IDS: ProviderId[] = ['ollama', 'openai', 'anthropic', 'gemini', 'openrouter'];
+const RECAP_CADENCES = ['daily', 'weekly'] as const;
+const ATTENTION_MODES = ['quiet', 'assist', 'focus'] as const;
+const SITE_ACCESS_MODES = ['manual', 'allow-all', 'allow-list'] as const;
 
 const ACTION_TOOLS = new Set(['open_source', 'research_topic', 'draft_email', 'draft_calendar', 'save_note', 'create_task']);
 const ACTION_RISKS = new Set(['low', 'medium', 'high']);
@@ -106,6 +110,39 @@ function boundedNumber(value: unknown, fallback: number, minimum: number, maximu
   return Number.isFinite(numeric) ? Math.min(maximum, Math.max(minimum, numeric)) : fallback;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isProviderId(value: unknown): value is ProviderId {
+  return typeof value === 'string' && PROVIDER_IDS.includes(value as ProviderId);
+}
+
+function boundedString(value: unknown, fallback: string, maximum: number): string {
+  return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= maximum
+    ? value.trim()
+    : fallback;
+}
+
+function hostList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => item.length > 0 && item.length <= 253))].slice(0, 100);
+}
+
+function providerPatch(value: unknown): Partial<ProviderSettings> {
+  if (!isRecord(value)) return {};
+  const patch: Partial<ProviderSettings> = {};
+  const model = boundedString(value.model, '', 200);
+  const baseUrl = boundedString(value.baseUrl, '', 500);
+  if (model) patch.model = model;
+  if (baseUrl) patch.baseUrl = baseUrl;
+  if (typeof value.enabled === 'boolean') patch.enabled = value.enabled;
+  if (typeof value.rememberKey === 'boolean') patch.rememberKey = value.rememberKey;
+  return patch;
+}
+
 export class ChromeStorageStore implements KeyValueStore {
   async get<T>(key: string): Promise<T | undefined> {
     const result = await chrome.storage.local.get(key);
@@ -121,36 +158,49 @@ export class ChromeStorageStore implements KeyValueStore {
   }
 }
 
-function mergeSettings(stored?: Partial<AppSettings>): AppSettings {
-  const storedProviders: Partial<Record<ProviderId, Partial<ProviderSettings>>> =
-    stored?.providerSettings ?? {};
+export function normalizeSettings(stored: unknown): AppSettings {
+  const candidate = isRecord(stored) ? stored : {};
+  const storedProviders = isRecord(candidate.providerSettings) ? candidate.providerSettings : {};
+  const storedSiteAccess = isRecord(candidate.siteAccess) ? candidate.siteAccess : {};
   return {
     ...DEFAULT_SETTINGS,
-    ...stored,
+    assistantEnabled: typeof candidate.assistantEnabled === 'boolean' ? candidate.assistantEnabled : DEFAULT_SETTINGS.assistantEnabled,
+    agentEnabled: typeof candidate.agentEnabled === 'boolean' ? candidate.agentEnabled : DEFAULT_SETTINGS.agentEnabled,
+    autoAnalyze: typeof candidate.autoAnalyze === 'boolean' ? candidate.autoAnalyze : DEFAULT_SETTINGS.autoAnalyze,
+    passiveHighlights: typeof candidate.passiveHighlights === 'boolean' ? candidate.passiveHighlights : DEFAULT_SETTINGS.passiveHighlights,
+    desktopBridgeEnabled: typeof candidate.desktopBridgeEnabled === 'boolean' ? candidate.desktopBridgeEnabled : DEFAULT_SETTINGS.desktopBridgeEnabled,
+    recapNotificationsEnabled: typeof candidate.recapNotificationsEnabled === 'boolean' ? candidate.recapNotificationsEnabled : DEFAULT_SETTINGS.recapNotificationsEnabled,
+    recapCadence: RECAP_CADENCES.includes(candidate.recapCadence as (typeof RECAP_CADENCES)[number]) ? candidate.recapCadence as AppSettings['recapCadence'] : DEFAULT_SETTINGS.recapCadence,
+    attentionMode: ATTENTION_MODES.includes(candidate.attentionMode as (typeof ATTENTION_MODES)[number]) ? candidate.attentionMode as AppSettings['attentionMode'] : DEFAULT_SETTINGS.attentionMode,
+    activeProvider: isProviderId(candidate.activeProvider) ? candidate.activeProvider : DEFAULT_SETTINGS.activeProvider,
     providerSettings: {
-      ollama: { ...DEFAULT_PROVIDERS.ollama, ...storedProviders.ollama },
-      openai: { ...DEFAULT_PROVIDERS.openai, ...storedProviders.openai },
-      anthropic: { ...DEFAULT_PROVIDERS.anthropic, ...storedProviders.anthropic },
-      gemini: { ...DEFAULT_PROVIDERS.gemini, ...storedProviders.gemini },
-      openrouter: { ...DEFAULT_PROVIDERS.openrouter, ...storedProviders.openrouter },
+      ollama: { ...DEFAULT_PROVIDERS.ollama, ...providerPatch(storedProviders.ollama) },
+      openai: { ...DEFAULT_PROVIDERS.openai, ...providerPatch(storedProviders.openai) },
+      anthropic: { ...DEFAULT_PROVIDERS.anthropic, ...providerPatch(storedProviders.anthropic) },
+      gemini: { ...DEFAULT_PROVIDERS.gemini, ...providerPatch(storedProviders.gemini) },
+      openrouter: { ...DEFAULT_PROVIDERS.openrouter, ...providerPatch(storedProviders.openrouter) },
     },
-    relevanceThreshold: boundedNumber(stored?.relevanceThreshold, DEFAULT_SETTINGS.relevanceThreshold, 10, 70),
-    maxModelCallsPerDay: boundedNumber(stored?.maxModelCallsPerDay, DEFAULT_SETTINGS.maxModelCallsPerDay, 1, 500),
-    maxSourceCharacters: boundedNumber(stored?.maxSourceCharacters, DEFAULT_SETTINGS.maxSourceCharacters, 2_000, 50_000),
-    siteAccess: { ...DEFAULT_SITE_ACCESS_POLICY, ...stored?.siteAccess },
+    relevanceThreshold: boundedNumber(candidate.relevanceThreshold, DEFAULT_SETTINGS.relevanceThreshold, 10, 70),
+    maxModelCallsPerDay: boundedNumber(candidate.maxModelCallsPerDay, DEFAULT_SETTINGS.maxModelCallsPerDay, 1, 500),
+    maxSourceCharacters: boundedNumber(candidate.maxSourceCharacters, DEFAULT_SETTINGS.maxSourceCharacters, 2_000, 50_000),
+    siteAccess: {
+      mode: SITE_ACCESS_MODES.includes(storedSiteAccess.mode as (typeof SITE_ACCESS_MODES)[number]) ? storedSiteAccess.mode as SiteAccessPolicy['mode'] : DEFAULT_SITE_ACCESS_POLICY.mode,
+      allowedHosts: hostList(storedSiteAccess.allowedHosts),
+      blockedHosts: hostList(storedSiteAccess.blockedHosts),
+      redactSensitiveData: typeof storedSiteAccess.redactSensitiveData === 'boolean'
+        ? storedSiteAccess.redactSensitiveData
+        : DEFAULT_SITE_ACCESS_POLICY.redactSensitiveData,
+    },
   };
 }
 
 export async function getSettings(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(SETTINGS_KEY);
-  return mergeSettings(result[SETTINGS_KEY] as Partial<AppSettings> | undefined);
+  return normalizeSettings(result[SETTINGS_KEY]);
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {
-  const sanitized = structuredClone(settings);
-  for (const id of Object.keys(sanitized.providerSettings) as ProviderId[]) {
-    delete sanitized.providerSettings[id].apiKey;
-  }
+  const sanitized = normalizeSettings(settings);
   await chrome.storage.local.set({ [SETTINGS_KEY]: sanitized });
 }
 
@@ -223,7 +273,7 @@ export async function getActiveProviderSettings(): Promise<ProviderSettings> {
 
 export async function getProviderSettings(id: ProviderId): Promise<ProviderSettings> {
   const settings = await getSettings();
-  const selected = structuredClone(settings.providerSettings[id]);
+  const selected = structuredClone(settings.providerSettings[id] ?? DEFAULT_PROVIDERS.ollama);
   if (selected.id === 'ollama') return selected;
   const [session, local] = await Promise.all([
     getStoredKeys(chrome.storage.session),
