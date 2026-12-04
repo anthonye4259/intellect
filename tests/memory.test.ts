@@ -81,6 +81,46 @@ describe('memory editing', () => {
     await expect(repository.updateRecord('memory-2', { content: '   ', category: 'goal' })).rejects.toThrow();
   });
 
+  it('filters malformed or expired records before they reach the app', async () => {
+    const store = new MemoryStore();
+    const repository = new PersonalMemoryRepository(store);
+    await store.set(MEMORY_KEYS.records, [
+      {
+        id: 'bad-confidence',
+        category: 'interest',
+        content: 'Should be ignored',
+        status: 'confirmed',
+        confidence: 4,
+        source: 'manual',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'expired',
+        category: 'goal',
+        content: 'Old goal',
+        status: 'temporary',
+        confidence: 0.4,
+        source: 'manual',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        expiresAt: '2026-01-02T00:00:00.000Z',
+      },
+      {
+        id: 'valid',
+        category: 'interest',
+        content: 'Robotics',
+        status: 'confirmed',
+        confidence: 1,
+        source: 'manual',
+        createdAt: '2099-01-01T00:00:00.000Z',
+        updatedAt: '2099-01-01T00:00:00.000Z',
+      },
+    ]);
+
+    await expect(repository.listRecords()).resolves.toMatchObject([{ id: 'valid' }]);
+  });
+
   it('rejects unsafe saved links and filters unsafe imported links', async () => {
     const store = new MemoryStore();
     const repository = new PersonalMemoryRepository(store);

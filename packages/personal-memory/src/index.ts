@@ -50,6 +50,17 @@ const memoryCategorySchema = z.enum([
   'challenge',
 ]);
 const memoryContentSchema = z.string().trim().min(1).max(500);
+const memoryRecordSchema = z.object({
+  id: z.string().trim().min(1).max(240),
+  category: memoryCategorySchema,
+  content: memoryContentSchema,
+  status: z.enum(['confirmed', 'inferred', 'temporary']),
+  confidence: z.number().min(0).max(1),
+  source: z.enum(['onboarding', 'feedback', 'saved-insight', 'manual']),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  expiresAt: z.string().datetime().optional(),
+});
 
 export interface MemoryRecord {
   id: string;
@@ -152,6 +163,16 @@ function parseWorkspaceItems(value: unknown): WorkspaceItem[] {
   return value.flatMap((item) => {
     const parsed = workspaceItemSchema.safeParse(item);
     return parsed.success ? [parsed.data as WorkspaceItem] : [];
+  }).slice(0, 500);
+}
+
+function parseMemoryRecords(value: unknown, now = Date.now()): MemoryRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const parsed = memoryRecordSchema.safeParse(item);
+    if (!parsed.success) return [];
+    const record = parsed.data as MemoryRecord;
+    return !record.expiresAt || Date.parse(record.expiresAt) > now ? [record] : [];
   }).slice(0, 500);
 }
 
@@ -429,15 +450,14 @@ export class PersonalMemoryRepository {
   }
 
   async listRecords(): Promise<MemoryRecord[]> {
-    const records = (await this.store.get<MemoryRecord[]>(MEMORY_KEYS.records)) ?? [];
-    const now = Date.now();
-    return records.filter((record) => !record.expiresAt || Date.parse(record.expiresAt) > now);
+    return parseMemoryRecords(await this.store.get<unknown>(MEMORY_KEYS.records));
   }
 
   async upsertRecord(record: MemoryRecord): Promise<void> {
+    const validated = memoryRecordSchema.parse({ ...record, updatedAt: new Date().toISOString() }) as MemoryRecord;
     const records = await this.listRecords();
-    const next = records.filter((item) => item.id !== record.id);
-    next.unshift({ ...record, updatedAt: new Date().toISOString() });
+    const next = records.filter((item) => item.id !== validated.id);
+    next.unshift(validated);
     await this.store.set(MEMORY_KEYS.records, next.slice(0, 500));
   }
 
@@ -576,7 +596,7 @@ export class PersonalMemoryRepository {
   async replaceAll(snapshot: PersonalMemorySnapshot): Promise<void> {
     await Promise.all([
       this.saveProfile(personalProfileSchema.parse(snapshot.profile)),
-      this.store.set(MEMORY_KEYS.records, Array.isArray(snapshot.records) ? snapshot.records.slice(0, 500) : []),
+      this.store.set(MEMORY_KEYS.records, parseMemoryRecords(snapshot.records)),
       this.store.set(MEMORY_KEYS.insights, parseSavedInsights(snapshot.insights)),
       this.store.set(MEMORY_KEYS.workspace, parseWorkspaceItems(snapshot.workspace ?? [])),
     ]);
