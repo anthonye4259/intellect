@@ -94,3 +94,72 @@ textarea::placeholder, input::placeholder { color: #aaa197; }.natural-input { mi
   .workspace-summary > div { background: #211f1c; }.workspace-kind-task { background: #3b3026; color: #d8a56f; }.workspace-kind-note { background: #273735; color: #a5cbc3; }
   .workspace-kind-toggle button.active { background: #49423b; color: white; }
 }
+
+/* Shared product language with the page panel and popup. Keep settings quiet so the decision is obvious. */
+:root {
+  color-scheme: light dark;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --ink: #1d1d1f;
+  --muted: #6e6e73;
+  --soft: #f5f5f7;
+  --paper: #f5f5f7;
+  --card: #fff;
+  --line: rgba(0,0,0,.10);
+  --accent: #0071e3;
+}
+body { background: var(--paper); color: var(--ink); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline-color: rgba(0,113,227,.45); }
+.sidebar { background: rgba(255,255,255,.82); border-color: var(--line); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.brand span { color: var(--muted); }
+.sidebar nav button { color: var(--muted); }
+.sidebar nav button:hover { color: var(--ink); background: rgba(0,0,0,.045); }
+.sidebar nav button.active { color: var(--accent); background: #e8f2ff; }
+.sidebar nav button span, .eyebrow, .section-title > span { color: var(--accent); }
+.sidebar-note { color: var(--muted); background: rgba(255,255,255,.55); }
+.main { padding-top: 48px; }
+.page-heading h1, .metrics strong, .workspace-summary strong { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif; }
+.page-heading h1 { color: var(--ink); }
+.ui-button { border-radius: 9px; box-shadow: none; }
+.ui-button--primary { color: #fff; background: var(--accent); }
+.ui-button--primary:hover { background: #0066cc; }
+.ui-button--secondary { color: var(--ink); background: #e5e5ea; }
+.ui-button--secondary:hover { background: #d9d9de; }
+.ui-button--quiet { color: var(--muted); }
+.ui-button--danger { color: #c43d36; background: #fff0ee; }
+.ui-card { border-color: var(--line); border-radius: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.035); }
+.step-number, .provider-icon, .sync-shield, .connector-icon { background: #e8f2ff; color: var(--accent); }
+textarea, input, select { border-color: var(--line); background: var(--card); }
+.natural-input { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; }
+.provider-card { border-color: var(--line); background: var(--card); }
+.provider-card:hover { border-color: rgba(0,113,227,.42); }
+.provider-card.selected { border-color: var(--accent); background: #f2f8ff; }
+.status-pill { background: var(--soft); color: var(--muted); }
+.status-pill.ready { color: #227447; background: #eaf7ef; }
+.command-box, .usage-line, .segmented { background: var(--soft); }
+.command-box code { color: var(--accent); }
+.toggle-row input:checked { background: var(--accent); }
+.range-field input { accent-color: var(--accent); }
+.segmented button.active { color: var(--ink); background: var(--card); }
+.privacy-principles span, .connector-link, .connector-action, .insight-list a, .workspace-card a { color: var(--accent); }
+.notice { box-shadow: 0 13px 35px rgba(0,0,0,.18); }
+.connector-card-next, .workspace-summary > div { background: color-mix(in srgb, var(--card) 88%, var(--paper)); }
+.workspace-kind-task { color: #a25b00; background: #fff4df; }
+.workspace-kind-note { color: #2b7568; background: #e8f7f2; }
+
+@media (prefers-color-scheme: dark) {
+  :root { --ink:#f5f5f7; --muted:#98989d; --soft:#2c2c2e; --paper:#1c1c1e; --card:#2c2c2e; --line:rgba(255,255,255,.14); --accent:#2997ff; }
+  .sidebar { background: rgba(30,30,32,.88); }
+  .sidebar nav button.active { color: var(--accent); background: #173451; }
+  .sidebar-note, textarea, input, select, .provider-card { background: #242426; }
+  .ui-card { box-shadow: none; }
+  .ui-button--secondary { color: var(--ink); background: #3a3a3c; }
+  .ui-button--secondary:hover { background: #48484a; }
+  .ui-button--danger { color: #ff8a83; background: #452321; }
+  .step-number, .provider-icon, .sync-shield, .connector-icon { background: #173451; color: #7dc2ff; }
+  .provider-card.selected { background: #173451; }
+  .command-box, .usage-line, .segmented { background: #242426; }
+  .segmented button.active { background: #48484a; color: var(--ink); }
+  .status-pill.ready { background: #1f3c2a; color: #8bd5a8; }
+  .workspace-kind-task { color: #ffd18a; background: #49361e; }
+  .workspace-kind-note { color: #9ee5d5; background: #1f3b36; }
+}
