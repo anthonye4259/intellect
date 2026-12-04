@@ -41,7 +41,7 @@
 - [ ] Add encrypted sync to the native Mac and native iOS clients; the Mac–Chrome bridge is local context handoff, while browser and PWA sync remain the current interoperable memory pair.
 - [x] Add a user-controlled daily/weekly Quiet recap with local notifications.
 - [ ] Add richer clustering across repeated saved signals without silently confirming memory.
-- [ ] Add Edge and Firefox release packaging.
+- [x] Add Edge and Firefox release packaging.
 - [ ] Add Android native share/OCR client only if the PWA share flow proves insufficient.
 - [ ] Add credentialed provider compatibility checks in private release CI.
 

@@ -26,6 +26,7 @@ Version 0.9.1 adds a loopback-only Mac–Chrome bridge to the Granola-style nati
 ### Laptop
 
 - Chrome extension works on macOS, Windows, and Linux with the same local-first behavior.
+- The same verified source packages for Edge and Firefox; see [cross-browser laptop builds](docs/CROSS_BROWSER.md).
 - Native universal Intel/Apple Silicon macOS 12+ intelligence desk with `⌘⇧I`, clipboard/selection analysis, simple conversation, verified quotes, recent-turn context, and no required account or model.
 - Optional loopback-only Mac–Chrome bridge. The extension can hand the current extracted tab to the open Mac desk over `127.0.0.1`; no page content is sent to a hosted Intellect service.
 - User-owned Gemini Free, OpenRouter Free, and Ollama connections; cloud credentials live in macOS Keychain and the project carries no shared inference key.

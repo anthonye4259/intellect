@@ -1,17 +1,17 @@
 # Install Intellect on a laptop
 
-The simplest laptop build is the Chrome extension. It works on macOS, Windows, and Linux and does not require Xcode, an API key, or an Intellect account.
+The simplest laptop build is the Chrome extension. It works on macOS, Windows, and Linux and does not require Xcode, an API key, or an Intellect account. Edge and Firefox packages are also published from the same verified source.
 
 ## For a normal user
 
 1. Open the [latest GitHub release](https://github.com/anthonye4259/intellect/releases/latest).
-2. Download the asset ending in `-chrome.zip`.
+2. Download the browser asset for your browser: `-chrome.zip`, `-edge.zip`, or `-firefox.zip`.
 3. Unzip it into a folder you will keep on the computer. Do not delete that folder after installing.
-4. In Chrome, open `chrome://extensions`.
-5. Turn on **Developer mode**, choose **Load unpacked**, and select the unzipped extension folder.
-6. Pin **Intellect** from Chrome’s puzzle-piece menu.
+4. Open your browser’s extension manager: `chrome://extensions`, `edge://extensions`, or `about:debugging#/runtime/this-firefox`.
+5. Turn on **Developer mode** (Chrome/Edge), choose **Load unpacked**, and select the unzipped extension folder. In Firefox, choose **This Firefox → Load Temporary Add-on…** and select the unzipped `manifest.json`.
+6. Pin **Intellect** from your browser’s extensions menu if you want it beside the address bar.
 7. Open Intellect, write one sentence about what matters to you, and choose **Save & enable awareness**.
-8. Approve Chrome’s one-time access request if you want automatic analysis across ordinary web tabs. Choose **Analyze only this tab** when you prefer manual use.
+8. Approve the browser’s one-time access request if you want automatic analysis across ordinary web tabs. Choose **Analyze only this tab** when you prefer manual use.
 
 The extension works immediately with private local relevance, highlights, summaries, memory, notes, tasks, and guarded action plans. A model is optional.
 

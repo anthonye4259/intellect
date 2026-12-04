@@ -5,6 +5,18 @@ export default defineConfig({
   srcDir: '.',
   hooks: {
     'build:manifestGenerated': (_wxt, manifest) => {
+      if (_wxt.config.browser === 'firefox') {
+        manifest.browser_specific_settings = {
+          gecko: {
+            id: 'intellect@anthonye4259.github.io',
+            strict_min_version: '120.0',
+            data_collection_permissions: {
+              required: ['none'],
+              optional: ['websiteContent'],
+            },
+          },
+        };
+      }
       // WXT adds runtime content-script matches to host_permissions. Intellect
       // deliberately grants page access at runtime, so keep those origins
       // optional and avoid a broad install-time warning.
