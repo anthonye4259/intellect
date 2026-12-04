@@ -2,6 +2,8 @@
 
 The simplest laptop build is the Chrome extension. It works on macOS, Windows, and Linux and does not require Xcode, an API key, or an Intellect account. Edge and Firefox packages are also published from the same verified source.
 
+For a guided path, open the [Chrome install page](https://anthonye4259.github.io/intellect/install.html).
+
 ## For a normal user
 
 1. Open the [latest GitHub release](https://github.com/anthonye4259/intellect/releases/latest).

@@ -54,6 +54,8 @@ Version 0.9.1 adds a loopback-only Mac–Chrome bridge to the Granola-style nati
 
 Until the Chrome Web Store listing is published:
 
+Start with the [guided Chrome install page](https://anthonye4259.github.io/intellect/install.html), or follow these steps:
+
 1. Download and unzip `intellectbrowser-extension-0.9.1-chrome.zip` from the latest GitHub release.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
 3. Pin Intellect, enter one sentence about what matters to you, choose **Save & enable awareness**, and approve Chrome’s one-time website-access prompt.
