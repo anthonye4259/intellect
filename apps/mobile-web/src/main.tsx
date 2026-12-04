@@ -401,7 +401,7 @@ function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <button className="brand" onClick={() => setTab('signal')} aria-label="Open Intellect signal"><span className="mark">◇</span><span><strong>Intellect</strong><small>personal AI</small></span></button>
+        <button className="brand" onClick={() => setTab('signal')} aria-label="Open Intellect signal"><span className="mark">◇</span><span><strong>Intellect</strong><small>AI productivity</small></span></button>
         <div className="top-actions">
           {installPrompt && <button className="install" onClick={() => void install()}>Install</button>}
           <span className="privacy-light" title="Local first" />
@@ -447,7 +447,7 @@ function App() {
 
         {tab === 'feed' && (
           <section className="screen">
-            <div className="hero compact"><p className="eyebrow">Personal intelligence</p><h1>Your signal, over time.</h1><p>Only things you explicitly save appear here.</p></div>
+            <div className="hero compact"><p className="eyebrow">AI productivity</p><h1>Your signal, over time.</h1><p>Only things you explicitly save appear here.</p></div>
             {insights.length === 0 ? <div className="empty"><span>⌁</span><h2>No saved signals yet</h2><p>Analyze something and save the parts that change a decision.</p><button className="primary" onClick={() => setTab('signal')}><span>Analyze something</span><b>→</b></button></div> : <div className="feed-list">{insights.map((insight) => <article className="feed-card" key={insight.id}><div><span className={`urgency-tag ${insight.urgency ?? 'watch'}`}>{insight.urgency ?? 'saved'}</span><time>{formatDate(insight.createdAt)}</time></div><h2>{insight.title}</h2><p>{insight.potentialEffect ?? insight.whyItMatters}</p>{insight.sourceQuote && <blockquote>“{insight.sourceQuote}”</blockquote>}<footer>{insight.url !== 'https://shared.local/' ? <a href={insight.url} target="_blank" rel="noreferrer">Open source ↗</a> : <span /> }<button onClick={() => void deleteInsight(insight.id)}>Delete</button></footer></article>)}</div>}
           </section>
         )}

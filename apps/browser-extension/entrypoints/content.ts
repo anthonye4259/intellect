@@ -273,7 +273,7 @@ export default defineContentScript({
       <style>${CSS}</style>
       <div class="ia-marker-layer" aria-label="Intellect highlights"></div>
       <button class="ia-launcher" aria-label="Open Intellect"><span aria-hidden="true">◇</span></button>
-      <aside class="ia-panel" data-open="false" role="dialog" aria-modal="false" aria-hidden="true" aria-label="Personal intelligence panel" inert>
+      <aside class="ia-panel" data-open="false" role="dialog" aria-modal="false" aria-hidden="true" aria-label="AI productivity panel" inert>
         <header class="ia-header">
           <span class="ia-mark" aria-hidden="true">◇</span>
           <div class="ia-title"><strong>Intellect</strong><span>${escapeHtml(document.title || location.hostname)}</span></div>
@@ -620,7 +620,7 @@ export default defineContentScript({
         )
         .join('');
       body.innerHTML = `
-        <div class="ia-kicker">Personal intelligence</div>
+        <div class="ia-kicker">AI productivity</div>
         <div class="ia-hero"><div class="ia-score" style="--score:${result.relevanceScore * 3.6}deg"><span>${result.relevanceScore}</span></div><div><h2>${escapeHtml(result.summary)}</h2><p>${escapeHtml(result.strongestReason)}</p></div></div>
         ${result.provider.warning ? `<div class="ia-status warning">${escapeHtml(result.provider.warning)}</div>` : ''}
         ${cards}

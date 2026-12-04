@@ -2,7 +2,7 @@
 
 ## System boundary
 
-Intellect is one personal intelligence engine with multiple context adapters. The browser, desktop, and mobile clients collect only explicitly permitted context and convert it into a shared `ExtractedPageContext`. The engine does not depend on browser DOM APIs, Tauri, or Swift.
+Intellect is one local-first AI productivity engine with multiple context adapters. The browser, desktop, and mobile clients collect only explicitly permitted context and convert it into a shared `ExtractedPageContext`. The engine does not depend on browser DOM APIs, Tauri, or Swift.
 
 ```mermaid
 flowchart LR

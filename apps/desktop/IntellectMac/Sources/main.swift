@@ -343,7 +343,7 @@ private final class IntelligenceViewController: NSViewController, NSTextFieldDel
         conversationHeader.orientation = .horizontal
         conversationHeader.alignment = .centerY
         conversationHeader.spacing = 8
-        conversationHeader.addArrangedSubview(label("PERSONAL INTELLIGENCE", size: 9, weight: .bold, color: Palette.accent))
+        conversationHeader.addArrangedSubview(label("AI PRODUCTIVITY", size: 9, weight: .bold, color: Palette.accent))
         conversationHeader.addArrangedSubview(NSView())
         conversationHeader.addArrangedSubview(modelStatus)
         let modelSettings = NSButton(title: "Model settings", target: self, action: #selector(showModelSettings))
@@ -759,7 +759,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         if let itemButton = statusItem.button {
             itemButton.title = "◆"
             itemButton.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-            itemButton.toolTip = "Intellect — Personal AI"
+            itemButton.toolTip = "Intellect — AI productivity"
         }
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: "Open Intellect", action: #selector(showPanel), keyEquivalent: ""))

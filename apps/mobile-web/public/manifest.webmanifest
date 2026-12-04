@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Intellect — Personal AI",
+  "name": "Intellect — AI Productivity",
   "short_name": "Intellect",
-  "description": "Private personalized summaries and impact signals for anything you share.",
+  "description": "A private AI productivity assistant for clear summaries, useful signals, and next steps.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -2,7 +2,7 @@
   "name": "personal-intelligence-assistant",
   "version": "0.9.1",
   "private": true,
-  "description": "A local-first personal intelligence layer for the web, desktop, and mobile.",
+  "description": "A local-first AI productivity assistant for the web, desktop, and mobile.",
   "license": "Apache-2.0",
   "type": "module",
   "workspaces": [

@@ -809,7 +809,7 @@ function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><LogoMark size={36} /><div><strong>Intellect</strong><span>Personal AI</span></div></div>
+        <div className="brand"><LogoMark size={36} /><div><strong>Intellect</strong><span>AI productivity</span></div></div>
         <nav aria-label="Settings sections">
           {(['profile', 'intelligence', 'actions', 'privacy', 'memory', 'inbox', 'apps', 'sync'] as Tab[]).map((item) => (
             <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>

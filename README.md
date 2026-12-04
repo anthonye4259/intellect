@@ -1,6 +1,6 @@
 # Intellect
 
-Intellect is an open-source personal intelligence layer for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**.
+Intellect is an open-source, local-first AI productivity assistant for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**—then helps keep the next step in view.
 
 Version 0.9.1 adds a loopback-only Mac–Chrome bridge to the Granola-style native macOS intelligence desk. When both pieces are open, the browser can hand the current extracted tab to the Mac desk locally, where it becomes the next source for analysis and conversation. It also includes the working Chrome overlay, phone web app, guarded agent actions, encrypted sync, and native iPhone source.
 

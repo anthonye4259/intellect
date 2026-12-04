@@ -1,6 +1,6 @@
 # Intellect for Mac
 
-Intellect includes a native, Granola-style macOS intelligence desk. Local relevance works immediately with no Node.js, Terminal command, account, API key, model runtime, or continuous screen recording. Optional page conversation connects to the user’s Gemini Free, OpenRouter Free, or local Ollama access.
+Intellect includes a native, Granola-style macOS AI productivity desk. Local relevance works immediately with no Node.js, Terminal command, account, API key, model runtime, or continuous screen recording. Optional page conversation connects to the user’s Gemini Free, OpenRouter Free, or local Ollama access.
 
 ## Use it
 
