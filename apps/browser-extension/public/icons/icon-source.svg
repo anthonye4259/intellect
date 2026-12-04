@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Intellect">
-  <rect width="512" height="512" rx="128" fill="#202124"/>
-  <path d="M128 112h256v64h-96v160h96v64H128v-64h96V176h-96z" fill="#f8f4ed"/>
+    <rect width="512" height="512" fill="#ffffff"/>
+    <path d="M128 112h256v64h-96v160h96v64H128v-64h96V176h-96z" fill="#202124"/>
 </svg>

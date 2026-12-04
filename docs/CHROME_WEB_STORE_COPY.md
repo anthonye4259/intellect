@@ -43,7 +43,7 @@ Intellect does not sell data, show advertising, or silently send, publish, purch
 ## Assets
 
 - **Store icon:** `apps/browser-extension/public/icons/icon-128.png`
-- **Screenshots:** upload at least one real screenshot of the installed Intellect extension at 1280×800 or 640×400, as JPEG or 24-bit PNG without alpha. The screenshot should show the Intellect panel or an in-page highlight—not the Chrome Web Store dashboard.
+- **Screenshots:** upload the five ready-to-use 1280×800 RGB PNGs in `docs/store-assets/` (highlight, feed awareness, memory, next steps, and free model routing). They show the Intellect product loop—not the Chrome Web Store dashboard.
 - **Small promo tile:** optional for the first submission.
 - **Marquee tile and YouTube video:** optional.
 
