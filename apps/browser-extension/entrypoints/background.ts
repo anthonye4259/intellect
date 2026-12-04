@@ -3,6 +3,7 @@ import {
   buildActionDestination,
   createActionLogEntry,
   planAgentActions,
+  workspaceActionItemId,
 } from '@intellect/action-engine';
 import {
   analyzePage,
@@ -202,8 +203,9 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
     try {
       if (request.action.input.kind === 'save_note' || request.action.input.kind === 'create_task') {
         const now = new Date().toISOString();
+        const itemId = workspaceActionItemId(request.action) ?? `workspace:${request.action.id}`;
         const item: WorkspaceItem = {
-          id: `workspace:${request.action.id}`,
+          id: itemId,
           kind: request.action.input.kind === 'create_task' ? 'task' : 'note',
           title: request.action.input.title,
           content: request.action.input.content,
@@ -223,7 +225,7 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
             ? 'Task saved in the local Next steps inbox.'
             : 'Note saved in the local Next steps inbox.',
           undefined,
-          { kind: 'workspace', itemId: item.id, state: 'available' },
+          { kind: 'workspace', itemId, state: 'available' },
         );
         await recordActionLog(completed);
         return { ok: true, execution: completed };

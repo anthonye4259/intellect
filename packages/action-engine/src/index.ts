@@ -304,6 +304,16 @@ export function buildActionDestination(action: AgentActionProposal): string {
   }
 }
 
+/**
+ * Returns a stable local id for agent-created workspace items. Re-running a
+ * plan for the same insight should update its task/note rather than create a
+ * second copy in the user's inbox.
+ */
+export function workspaceActionItemId(action: AgentActionProposal): string | undefined {
+  if (action.input.kind !== 'save_note' && action.input.kind !== 'create_task') return undefined;
+  return `workspace:agent:${action.input.kind}:${identifier(action.source.insightId)}`;
+}
+
 export function createActionLogEntry(
   action: AgentActionProposal,
   status: ActionStatus,

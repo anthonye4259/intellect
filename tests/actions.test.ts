@@ -4,6 +4,7 @@ import {
   createActionLogEntry,
   planAgentActions,
   validateActionProposal,
+  workspaceActionItemId,
   type AgentPlanningContext,
 } from '@intellect/action-engine';
 import { describe, expect, it } from 'vitest';
@@ -70,5 +71,11 @@ describe('guarded action engine', () => {
       new Date('2026-01-01T12:01:00.000Z'),
     );
     expect(log.undo).toEqual({ kind: 'workspace', itemId: 'workspace:task-1', state: 'available' });
+  });
+
+  it('keeps repeated plans for one insight on the same local item', () => {
+    const first = planAgentActions(context, new Date('2026-01-01T12:00:00.000Z')).find((action) => action.tool === 'create_task')!;
+    const second = planAgentActions(context, new Date('2026-01-01T13:00:00.000Z')).find((action) => action.tool === 'create_task')!;
+    expect(workspaceActionItemId(first)).toBe(workspaceActionItemId(second));
   });
 });
