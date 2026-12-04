@@ -60,6 +60,13 @@ describe('guarded action engine', () => {
     expect(validateActionProposal(unsafe).ok).toBe(false);
   });
 
+  it('does not allow a medium-risk draft to skip confirmation', () => {
+    const email = planAgentActions(context).find((action) => action.tool === 'draft_email')!;
+    const bypass = { ...email, requiresConfirmation: false };
+    expect(validateActionProposal(bypass).ok).toBe(false);
+    expect(authorizeAction(bypass, true).ok).toBe(false);
+  });
+
   it('records a reversible token for local workspace actions', () => {
     const task = planAgentActions(context, new Date('2026-01-01T12:00:00.000Z')).find((action) => action.tool === 'create_task')!;
     const log = createActionLogEntry(

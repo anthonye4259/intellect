@@ -235,9 +235,33 @@ export function planAgentActions(
 }
 
 export function validateActionProposal(action: AgentActionProposal): ActionValidationResult {
-  if (!action.id || !action.title || action.title.length > 240) return { ok: false, error: 'Invalid action metadata.' };
+  if (!action || typeof action !== 'object') return { ok: false, error: 'Invalid action metadata.' };
+  const toolNames: AgentToolName[] = [
+    'open_source',
+    'research_topic',
+    'draft_email',
+    'draft_calendar',
+    'save_note',
+    'create_task',
+  ];
+  const risks: ActionRisk[] = ['low', 'medium', 'high'];
+  if (
+    typeof action.id !== 'string' || !action.id.trim() || action.id.length > 240 ||
+    typeof action.title !== 'string' || !action.title.trim() || action.title.length > 240 ||
+    typeof action.requiresConfirmation !== 'boolean' ||
+    !toolNames.includes(action.tool) ||
+    !risks.includes(action.risk) ||
+    !action.input || typeof action.input.kind !== 'string' ||
+    !action.source || typeof action.source.url !== 'string' ||
+    typeof action.source.title !== 'string' || action.source.title.length > 240 ||
+    typeof action.source.insightId !== 'string' ||
+    typeof action.createdAt !== 'string' || Number.isNaN(Date.parse(action.createdAt))
+  ) return { ok: false, error: 'Invalid action metadata.' };
   if (!isSafeWebUrl(action.source.url)) return { ok: false, error: 'The source URL is not safe.' };
   if (action.risk === 'high') return { ok: false, error: 'High-impact actions are not supported.' };
+  if (action.risk !== 'low' && !action.requiresConfirmation) {
+    return { ok: false, error: 'This action must require confirmation.' };
+  }
   if (action.tool !== action.input.kind) return { ok: false, error: 'The tool and input do not match.' };
 
   if (action.input.kind === 'open_source' && !isSafeWebUrl(action.input.url)) {

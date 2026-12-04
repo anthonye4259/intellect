@@ -18,6 +18,7 @@ Please do not include real API keys, private profile data, or confidential webpa
 - Cloud content is redacted when redaction is enabled.
 - Provider keys never appear in logs, exports, model prompts, or model configuration objects stored with ordinary settings.
 - Model insights require an exact source quote before display.
+- Saved intelligence and workspace source links are restricted to HTTP(S) at the storage boundary.
 - Complete local memory deletion must remove profile, records, insights, vector index, and analysis cache.
 - Sync encryption and decryption happen only on the client; the server never receives the pairing secret or plaintext memory.
 - Pairing links are credentials and must never appear in logs, analytics, issue templates, referrers, or model prompts.
