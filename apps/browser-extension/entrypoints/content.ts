@@ -149,6 +149,96 @@ const CSS = `
     .ia-chat-followups button { border-color: rgba(255,255,255,.1); color: #c9beb3; }
   }
   @media (prefers-reduced-motion: reduce) { .ia-panel, .ia-launcher { transition: none; } .ia-spinner { animation-duration: 1.5s; } }
+
+  /* Quiet, system-native visual language: one primary action, progressive disclosure for the rest. */
+  :host {
+    --ia-blue: #0071e3;
+    --ia-blue-soft: #e8f2ff;
+    --ia-bg: #f5f5f7;
+    --ia-surface: #ffffff;
+    --ia-ink: #1d1d1f;
+    --ia-muted: #6e6e73;
+    --ia-line: rgba(0, 0, 0, .10);
+    --ia-soft-line: rgba(0, 0, 0, .06);
+  }
+  .ia-launcher {
+    width: 44px; height: 44px; right: 20px; bottom: 20px; border-radius: 14px;
+    color: #fff; background: var(--ia-ink); box-shadow: 0 8px 24px rgba(0,0,0,.18);
+  }
+  .ia-launcher:hover { box-shadow: 0 10px 28px rgba(0,0,0,.22); }
+  .ia-launcher:focus-visible, button:focus-visible { outline-color: rgba(0,113,227,.45); }
+  .ia-dot { background: var(--ia-blue); }
+  .ia-panel {
+    top: 12px; right: 12px; bottom: 12px; width: min(392px, calc(100vw - 24px));
+    border: 1px solid var(--ia-line); border-radius: 18px; color: var(--ia-ink);
+    background: color-mix(in srgb, var(--ia-bg) 94%, transparent); box-shadow: 0 18px 55px rgba(0,0,0,.18);
+    backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  }
+  .ia-header { height: 58px; padding: 0 15px; border-color: var(--ia-soft-line); }
+  .ia-mark { width: 30px; height: 30px; border-radius: 9px; color: #fff; background: var(--ia-ink); font-size: 15px; }
+  .ia-title strong { color: var(--ia-ink); font-size: 13px; }
+  .ia-title span, .ia-muted { color: var(--ia-muted); }
+  .ia-icon-btn { color: var(--ia-muted); border-radius: 9px; }
+  .ia-icon-btn:hover { color: var(--ia-ink); background: var(--ia-soft-line); }
+  .ia-body { padding: 17px 16px; }
+  .ia-kicker { color: var(--ia-blue); font-size: 9px; letter-spacing: .09em; }
+  .ia-hero { gap: 12px; margin-bottom: 15px; }
+  .ia-hero h2, .ia-empty h2, .ia-chat-thread h2 { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif; color: var(--ia-ink); }
+  .ia-hero h2 { font-size: 19px; letter-spacing: -.025em; }
+  .ia-hero p, .ia-card p, .ia-empty p { color: var(--ia-muted); }
+  .ia-score { width: 48px; height: 48px; background: conic-gradient(var(--ia-blue) var(--score), #dfe4ea 0); }
+  .ia-score::before { background: var(--ia-bg); }
+  .ia-card, .ia-context-card { border-color: var(--ia-line); border-radius: 14px; background: var(--ia-surface); box-shadow: 0 2px 10px rgba(0,0,0,.035); }
+  .ia-card { padding: 14px; margin: 10px 0; }
+  .ia-context-card { padding: 12px; margin: 10px 0 13px; }
+  .ia-context-heading strong, .ia-card h3 { color: var(--ia-ink); }
+  .ia-context-type { color: var(--ia-blue); background: var(--ia-blue-soft); }
+  .ia-context-meta span, .ia-meta span { color: var(--ia-muted); background: var(--ia-bg); }
+  .ia-page-actions { border-color: var(--ia-soft-line); }
+  .ia-card-top { margin-bottom: 7px; }
+  .ia-badge { color: var(--ia-blue); background: var(--ia-blue-soft); }
+  .ia-quote { border-color: #b8d8ff; color: var(--ia-muted) !important; }
+  .ia-action { color: var(--ia-ink) !important; background: var(--ia-bg); }
+  .ia-impact { color: var(--ia-ink) !important; border-color: var(--ia-blue); background: var(--ia-blue-soft); }
+  .ia-agent, .ia-divider { border-color: var(--ia-soft-line); background: transparent; }
+  .ia-agent-item { border-color: var(--ia-line); background: var(--ia-bg); }
+  .ia-agent-item strong { color: var(--ia-ink); }
+  .ia-status { color: var(--ia-muted); background: var(--ia-bg); }
+  .ia-status.warning { color: #8a4b00; background: #fff4df; }
+  .ia-button { border-radius: 9px; padding: 8px 11px; color: #fff; background: var(--ia-blue); font-size: 11px; }
+  .ia-button:hover { background: #0066cc; }
+  .ia-button.secondary { color: var(--ia-ink); background: #e5e5ea; }
+  .ia-button.secondary:hover { background: #d9d9de; }
+  .ia-button.ghost { color: var(--ia-muted); }
+  .ia-button.ghost:hover { color: var(--ia-ink); background: var(--ia-bg); }
+  .ia-primary-actions { gap: 6px; margin-top: 12px; }
+  .ia-more-actions { position: relative; margin-left: auto; }
+  .ia-more-actions summary { list-style: none; cursor: pointer; border-radius: 9px; padding: 8px 9px; color: var(--ia-muted); font-size: 11px; }
+  .ia-more-actions summary::-webkit-details-marker { display: none; }
+  .ia-more-actions summary::after { content: '⋯'; margin-left: 4px; font-weight: 700; }
+  .ia-more-actions summary:hover, .ia-more-actions[open] summary { color: var(--ia-ink); background: var(--ia-bg); }
+  .ia-more-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 2; display: grid; gap: 2px; min-width: 138px; padding: 5px; border: 1px solid var(--ia-line); border-radius: 11px; background: var(--ia-surface); box-shadow: 0 10px 28px rgba(0,0,0,.14); }
+  .ia-more-menu .ia-button { width: 100%; text-align: left; }
+  .ia-chat-shell { border-color: var(--ia-soft-line); background: color-mix(in srgb, var(--ia-bg) 94%, transparent); }
+  .ia-chat-prompt { color: var(--ia-muted); background: var(--ia-surface); border-color: var(--ia-line); }
+  .ia-chat-form { background: var(--ia-surface); border-color: var(--ia-line); }
+  .ia-chat-form textarea { color: var(--ia-ink); }
+  .ia-chat-send { background: var(--ia-blue); }
+  .ia-chat-bubble { color: var(--ia-ink); background: #e5e5ea; }
+  .ia-chat-message[data-role="assistant"] .ia-chat-bubble { color: var(--ia-ink); background: var(--ia-surface); border-color: var(--ia-line); }
+  .ia-empty-icon { background: var(--ia-blue-soft); color: var(--ia-blue); }
+  .ia-empty h2 { font-size: 20px; }
+
+  @media (prefers-color-scheme: dark) {
+    :host { --ia-blue: #2997ff; --ia-blue-soft: #173451; --ia-bg: #1c1c1e; --ia-surface: #2c2c2e; --ia-ink: #f5f5f7; --ia-muted: #98989d; --ia-line: rgba(255,255,255,.14); --ia-soft-line: rgba(255,255,255,.09); }
+    .ia-panel { background: color-mix(in srgb, var(--ia-bg) 94%, transparent); box-shadow: 0 18px 55px rgba(0,0,0,.48); }
+    .ia-score { background: conic-gradient(var(--ia-blue) var(--score), #454548 0); }
+    .ia-score::before { background: var(--ia-bg); }
+    .ia-button.secondary { color: var(--ia-ink); background: #3a3a3c; }
+    .ia-button.secondary:hover { background: #48484a; }
+    .ia-status.warning { color: #ffd18a; background: #49361e; }
+    .ia-chat-bubble { color: var(--ia-ink); background: #3a3a3c; }
+  }
 `;
 
 function escapeHtml(value: string): string {
@@ -648,7 +738,7 @@ export default defineContentScript({
             <p class="ia-quote">“${escapeHtml(insight.sourceQuote)}”</p>
             ${insight.suggestedAction ? `<p class="ia-action"><strong>What you could do:</strong> ${escapeHtml(insight.suggestedAction)}</p>` : ''}
             <details class="ia-confidence"><summary>${Math.round(insight.confidence * 100)}% confidence</summary><p>${escapeHtml(insight.confidenceReason)}</p></details>
-            <div class="ia-row"><button class="ia-button" data-agent-plan="${escapeHtml(insight.id)}">Plan actions</button><button class="ia-button secondary" data-save="${escapeHtml(insight.id)}">Save</button><button class="ia-button ghost" data-workspace-kind="note" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Save this insight as a note">Note</button><button class="ia-button ghost" data-workspace-kind="task" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Add this insight as a task">Task</button><button class="ia-button ghost" data-remember="${escapeHtml(insight.id)}" aria-label="Remember this insight" title="Add a memory proposal for your review">Remember</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not for me</button></div>
+            <div class="ia-row ia-primary-actions"><button class="ia-button" data-agent-plan="${escapeHtml(insight.id)}">Plan actions</button><button class="ia-button secondary" data-save="${escapeHtml(insight.id)}">Save</button><details class="ia-more-actions"><summary>More</summary><div class="ia-more-menu"><button class="ia-button ghost" data-workspace-kind="note" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Save this insight as a note">Add note</button><button class="ia-button ghost" data-workspace-kind="task" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Add this insight as a task">Add task</button><button class="ia-button ghost" data-remember="${escapeHtml(insight.id)}" aria-label="Remember this insight" title="Add a memory proposal for your review">Remember</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not useful</button></div></details></div>
             <div class="ia-agent" data-agent-host></div>
           </article>`,
         )
