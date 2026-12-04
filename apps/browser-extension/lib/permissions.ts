@@ -135,8 +135,26 @@ export async function activateExistingWebTabs(settings: AppSettings): Promise<vo
   await Promise.allSettled(
     tabs
       .filter((tab) => tab.id && tab.url && mayAnalyzeUrl(tab.url, settings.siteAccess, 'automatic'))
-      .map((tab) => ensureContentScript(tab.id!)),
+      .map(async (tab) => {
+        await ensureContentScript(tab.id!);
+        await chrome.tabs.sendMessage(tab.id!, { type: 'INTELLECT_SET_ENABLED', enabled: true } satisfies import('./messages').ContentCommand).catch(() => undefined);
+      }),
   );
+}
+
+/** Update already-injected overlays without reloading the user's tabs. */
+export async function setExistingWebTabsEnabled(enabled: boolean): Promise<void> {
+  const tabs = await chrome.tabs.query({ url: ALL_WEB_ORIGINS });
+  await Promise.allSettled(
+    tabs
+      .filter((tab) => tab.id)
+      .map((tab) => chrome.tabs.sendMessage(tab.id!, { type: 'INTELLECT_SET_ENABLED', enabled } satisfies import('./messages').ContentCommand).catch(() => undefined)),
+  );
+}
+
+/** Hide already-injected overlays immediately when the user pauses the assistant. */
+export async function deactivateExistingWebTabs(): Promise<void> {
+  await setExistingWebTabsEnabled(false);
 }
 
 export async function enableBrowserAwareness(settings: AppSettings): Promise<AppSettings | undefined> {

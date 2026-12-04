@@ -6,11 +6,13 @@ import type { ContentCommand } from '../../lib/messages';
 import {
   activateExistingWebTabs,
   browserAwarenessSettings,
+  deactivateExistingWebTabs,
   enableBrowserAwareness,
   ensureContentScript,
   hasBrowserAwarenessAccess,
   requestRequiredOrigins,
   requestMacBridgeAccess,
+  setExistingWebTabsEnabled,
   syncPassiveContentRegistration,
 } from '../../lib/permissions';
 import { sendRuntimeMessage } from '../../lib/messages';
@@ -79,7 +81,11 @@ function App() {
       const next = { ...settings, assistantEnabled: !settings.assistantEnabled };
       await saveSettings(next);
       await syncPassiveContentRegistration(next);
-      if (next.assistantEnabled) await activateExistingWebTabs(next);
+      if (next.assistantEnabled) {
+        await activateExistingWebTabs(next);
+        await setExistingWebTabsEnabled(true);
+      }
+      else await deactivateExistingWebTabs();
       setSettings(next);
       setAwarenessActive(await hasBrowserAwarenessAccess(next));
       setStatus(next.assistantEnabled ? 'Assistant resumed.' : 'Assistant paused.');

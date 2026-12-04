@@ -11,6 +11,9 @@ import {
   hasBrowserAwarenessAccess,
   requestRequiredOrigins,
   revokeAllOptionalOrigins,
+  activateExistingWebTabs,
+  deactivateExistingWebTabs,
+  setExistingWebTabsEnabled,
   syncPassiveContentRegistration,
 } from '../../lib/permissions';
 import { IndexedDbVectorMemory } from '../../lib/vector-memory';
@@ -374,6 +377,11 @@ function App() {
       await clearAnalysisCache();
       const saved = await getSettings();
       await syncPassiveContentRegistration(saved);
+      if (saved.assistantEnabled && !settings.assistantEnabled) {
+        await activateExistingWebTabs(saved);
+        await setExistingWebTabsEnabled(true);
+      }
+      if (!saved.assistantEnabled && settings.assistantEnabled) await deactivateExistingWebTabs();
       setSettings(saved);
       void syncIfConnected().catch(() => undefined);
       setNotice(

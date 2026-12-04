@@ -40,6 +40,7 @@ export type RuntimeResponse =
 
 export type ContentCommand =
   | { type: 'INTELLECT_PING' }
+  | { type: 'INTELLECT_SET_ENABLED'; enabled: boolean }
   | { type: 'INTELLECT_TOGGLE_PANEL' }
   | { type: 'INTELLECT_TRIGGER_ANALYSIS' }
   | { type: 'INTELLECT_SHOW_SELECTION'; selection?: string }

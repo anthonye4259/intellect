@@ -425,8 +425,10 @@ export default defineContentScript({
     let markerTargets: Array<{ button: HTMLButtonElement; target: HTMLElement }> = [];
     let chatMessages: ChatMessage[] = [];
     let chatPending = false;
+    let runtimeEnabled: boolean = settings.assistantEnabled;
 
     const setOpen = (open: boolean) => {
+      if (open && !runtimeEnabled) return;
       isOpen = open;
       panel.dataset.open = String(open);
       panel.setAttribute('aria-hidden', String(!open));
@@ -499,6 +501,20 @@ export default defineContentScript({
       });
       markerLayer.replaceChildren();
       markerTargets = [];
+    };
+
+    const setRuntimeEnabled = (enabled: boolean) => {
+      runtimeEnabled = enabled;
+      if (enabled) {
+        launcher.style.display = 'grid';
+        return;
+      }
+      setOpen(false);
+      clearHighlights();
+      selectionChip?.remove();
+      selectionChip = undefined;
+      launcher.style.display = 'none';
+      markerLayer.replaceChildren();
     };
 
     const applyHighlights = (result: AnalysisResult) => {
@@ -776,6 +792,7 @@ export default defineContentScript({
       force = false,
       suppressLoading = false,
     ) => {
+      if (!runtimeEnabled) return;
       if (analysisInFlight) return;
       if (intent === 'manual') setOpen(true);
       if (!suppressLoading) {
@@ -820,6 +837,7 @@ export default defineContentScript({
     };
 
     const explainCurrentSelection = async (provided?: string) => {
+      if (!runtimeEnabled) return;
       const selection = provided?.trim() || document.getSelection()?.toString().trim() || '';
       if (!selection) return;
       setOpen(true);
@@ -861,6 +879,7 @@ export default defineContentScript({
     });
     chatForm.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (!runtimeEnabled) return;
       const question = chatInput.value.trim();
       if (!question || chatPending) return;
       const history: PageConversationTurn[] = chatMessages
@@ -927,6 +946,7 @@ export default defineContentScript({
     window.addEventListener('resize', refreshMarkerPositions, { passive: true });
     window.addEventListener('scroll', refreshMarkerPositions, { passive: true, capture: true });
     document.addEventListener('mouseup', (event) => {
+      if (!runtimeEnabled) return;
       selectionChip?.remove();
       selectionChip = undefined;
       const selection = document.getSelection()?.toString().trim() ?? '';
@@ -946,6 +966,11 @@ export default defineContentScript({
 
     chrome.runtime.onMessage.addListener((command: ContentCommand, _sender, sendResponse) => {
       if (command.type === 'INTELLECT_PING') {
+        sendResponse({ ok: true });
+        return;
+      }
+      if (command.type === 'INTELLECT_SET_ENABLED') {
+        setRuntimeEnabled(command.enabled);
         sendResponse({ ok: true });
         return;
       }
