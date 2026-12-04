@@ -66,6 +66,14 @@ const CSS = `
   .ia-hero h2 { font: 600 20px/1.16 ui-serif, Georgia, serif; letter-spacing: -.02em; margin: 1px 0 7px; color: #221f1b; }
   .ia-hero p, .ia-muted { margin: 0; color: #6f665d; }
   .ia-card { border: 1px solid rgba(90,72,52,.14); border-radius: 16px; background: #fffefa; padding: 14px; margin: 11px 0; box-shadow: 0 3px 12px rgba(70,55,36,.035); }
+  .ia-context-card { border: 1px solid rgba(90,72,52,.14); border-radius: 16px; background: #f5f1ea; padding: 13px; margin: 12px 0 14px; }
+  .ia-context-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .ia-context-heading .ia-kicker { margin: 0 0 3px; }
+  .ia-context-heading strong { display: block; color: #332d27; font-size: 13px; }
+  .ia-context-type { border-radius: 999px; padding: 4px 7px; color: #80603d; background: #eadbc8; font-size: 9px; text-transform: capitalize; }
+  .ia-context-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+  .ia-context-meta span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 999px; padding: 3px 7px; color: #6d6258; background: #fffefa; font-size: 9px; }
+  .ia-page-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 11px; padding-top: 10px; border-top: 1px solid rgba(90,72,52,.11); }
   .ia-card-top { display: flex; gap: 9px; align-items: center; margin-bottom: 8px; }
   .ia-badge { color: #8b5f30; background: #f5eadc; border-radius: 999px; padding: 3px 7px; font-size: 9px; font-weight: 750; text-transform: uppercase; letter-spacing: .08em; }
   .ia-card h3 { font-size: 14px; line-height: 1.3; margin: 0; color: #29241f; }
@@ -127,6 +135,7 @@ const CSS = `
     .ia-hero h2, .ia-card h3, .ia-empty h2 { color: #f3eee7; } .ia-hero p, .ia-card p, .ia-empty p { color: #aaa198; }
     .ia-score { background: conic-gradient(#c99356 var(--score), #47413b 0); } .ia-score::before { background: #1c1a17; }
     .ia-card { background: #24211e; border-color: rgba(255,255,255,.09); box-shadow: none; }
+    .ia-context-card { background: #302c27; border-color: rgba(255,255,255,.09); } .ia-context-heading strong { color: #eee8e0; } .ia-context-type { color: #e1c399; background: #4a3c2d; } .ia-context-meta span { color: #c9beb3; background: #24211e; } .ia-page-actions { border-color: rgba(255,255,255,.08); }
     .ia-quote { color: #b7ada2 !important; } .ia-action, .ia-status { color: #c2b8ad !important; background: #312d29; }
     .ia-agent { border-color: rgba(255,255,255,.08); } .ia-agent-item { background: #2d2925; border-color: rgba(255,255,255,.08); } .ia-agent-item strong { color: #eee8e0; } .ia-agent-confirm { background: #463721; color: #f0d5ad; }
     .ia-impact { color: #ddd3c8 !important; background: #302a24; } .ia-meta span { background: #39332e; color: #c9beb3; }
@@ -589,11 +598,36 @@ export default defineContentScript({
           button.parentElement?.querySelectorAll('button').forEach((item) => (item.disabled = true));
         });
       });
+      const primaryInsight = result.insights[0];
+      body.querySelectorAll<HTMLButtonElement>('[data-page-action]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          if (!primaryInsight) return;
+          const action = button.dataset.pageAction;
+          button.disabled = true;
+          const originalLabel = button.textContent ?? '';
+          button.textContent = 'Working…';
+          try {
+            if (action === 'save') {
+              const response = await sendRuntimeMessage({ type: 'SAVE_INSIGHT', insight: createSavedInsight(primaryInsight) });
+              if (!response.ok) throw new Error(response.error);
+            } else if (action === 'note' || action === 'task') {
+              const response = await sendRuntimeMessage({ type: 'ADD_WORKSPACE_ITEM', item: createWorkspaceItem(primaryInsight, action) });
+              if (!response.ok) throw new Error(response.error);
+            } else {
+              return;
+            }
+            button.textContent = action === 'save' ? 'Saved' : action === 'note' ? 'Note added' : 'Task added';
+          } catch {
+            button.disabled = false;
+            button.textContent = originalLabel || 'Try again';
+          }
+        });
+      });
       body.querySelector<HTMLButtonElement>('.ia-refresh')?.addEventListener('click', () => void runAnalysis('manual', true));
       body.querySelector<HTMLButtonElement>('.ia-profile')?.addEventListener('click', () => void chrome.runtime.openOptionsPage());
     };
 
-    const renderAnalysis = (result: AnalysisResult, cached = false) => {
+    const renderAnalysis = (result: AnalysisResult, cached = false, context?: ExtractedPageContext) => {
       analysis = result;
       if (result.status === 'quiet') {
         body.innerHTML = `<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">✓</div><div class="ia-kicker">Attention protected</div><h2>Nothing needs you here</h2><p>${escapeHtml(result.summary)}</p><div class="ia-status">Relevance ${result.relevanceScore}/100 · No model call needed</div><button class="ia-button secondary ia-refresh">Check again</button></div></div>`;
@@ -619,9 +653,16 @@ export default defineContentScript({
           </article>`,
         )
         .join('');
+      const pageOverview = context ? `
+        <section class="ia-context-card" aria-label="Page overview">
+          <div class="ia-context-heading"><div><span class="ia-kicker">At a glance</span><strong>${escapeHtml(context.siteName || location.hostname)}</strong></div><span class="ia-context-type">${escapeHtml(context.pageType)}</span></div>
+          <div class="ia-context-meta"><span>${context.passages.length} passages analyzed</span>${context.headings.slice(0, 2).map((heading) => `<span>${escapeHtml(heading)}</span>`).join('')}</div>
+          ${result.insights[0] ? '<div class="ia-page-actions"><button class="ia-button secondary" data-page-action="save">Save</button><button class="ia-button secondary" data-page-action="note">Add note</button><button class="ia-button" data-page-action="task">Add task</button></div>' : ''}
+        </section>` : '';
       body.innerHTML = `
         <div class="ia-kicker">AI productivity</div>
         <div class="ia-hero"><div class="ia-score" style="--score:${result.relevanceScore * 3.6}deg"><span>${result.relevanceScore}</span></div><div><h2>${escapeHtml(result.summary)}</h2><p>${escapeHtml(result.strongestReason)}</p></div></div>
+        ${pageOverview}
         ${result.provider.warning ? `<div class="ia-status warning">${escapeHtml(result.provider.warning)}</div>` : ''}
         ${cards}
         <div class="ia-divider"></div>
@@ -678,7 +719,7 @@ export default defineContentScript({
           return;
         }
         lastFeedFingerprint = fingerprint;
-        renderAnalysis(response.analysis, response.cached);
+        renderAnalysis(response.analysis, response.cached, context);
       } catch (error) {
         if (!suppressLoading) {
           renderError(error instanceof Error ? error.message : 'Unexpected page-analysis error.');
