@@ -525,6 +525,7 @@ export default defineBackground(() => {
 
   chrome.commands.onCommand.addListener((command) => {
     if (command === 'toggle-assistant') void sendToActiveTab({ type: 'INTELLECT_TOGGLE_PANEL' });
+    if (command === 'analyze-tab') void sendToActiveTab({ type: 'INTELLECT_TRIGGER_ANALYSIS' });
   });
 
   chrome.tabs.onActivated.addListener(() => {

@@ -60,6 +60,13 @@ export default defineConfig({
         },
         description: 'Open or close the AI productivity panel',
       },
+      'analyze-tab': {
+        suggested_key: {
+          default: 'Alt+Shift+A',
+          mac: 'Command+Shift+A',
+        },
+        description: 'Analyze the current browser tab with Intellect',
+      },
     },
     incognito: 'not_allowed',
   },

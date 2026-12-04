@@ -13,6 +13,7 @@ Version 0.9.1 adds a loopback-only Mac–Chrome bridge to the Granola-style nati
 - Exact quote-level highlights and small anchored markers on X/Twitter, LinkedIn, Reddit, Instagram web, TikTok web, and Threads web.
 - Dynamic-feed reanalysis as new posts enter an infinite scroll, with cooldown and fingerprint checks to avoid churn.
 - One-time **Enable automatic awareness** setup that requests normal Chrome all-site access, activates existing tabs, and analyzes future pages and single-page-app navigations automatically.
+- Keyboard shortcuts for the core loop: `⌘⇧I` / `Alt+Shift+I` opens the panel and `⌘⇧A` / `Alt+Shift+A` analyzes the current tab.
 - Article, job, research, company, document, PDF text layer, and generic-page extraction.
 - Separate impact cards for evidence, personal connection, plausible effect, affected areas, urgency, confidence, and suggested next step.
 - A page-aware conversation in the overlay: ask anything about the current tab, get a plain-language answer, see why it matters to you, and inspect verified exact-quote citations.

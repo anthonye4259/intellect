@@ -12,6 +12,8 @@ function assert(condition, message) {
 
 assert(manifest.manifest_version === 3, 'expected Manifest V3');
 assert(manifest.incognito === 'not_allowed', 'incognito access must remain disabled');
+assert(manifest.commands?.['toggle-assistant'], 'panel keyboard shortcut must be declared');
+assert(manifest.commands?.['analyze-tab'], 'analyze-tab keyboard shortcut must be declared');
 assert(!manifest.content_scripts?.length, 'content scripts must be registered at runtime');
 assert(
   !(manifest.host_permissions ?? []).some((permission) =>
