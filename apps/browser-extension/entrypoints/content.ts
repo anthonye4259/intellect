@@ -490,6 +490,24 @@ export default defineContentScript({
       }
     };
 
+    const focusSource = (insightId: string) => {
+      const markerTarget = markerTargets.find(({ button }) => button.dataset.insightId === insightId);
+      let target = markerTarget?.target;
+      if (!target) {
+        const insight = analysis?.insights.find((item) => item.id === insightId);
+        if (insight) {
+          const passage = extractPageContext(document, location.href).passages.find((item) => item.id === insight.passageId);
+          target = passage ? document.querySelector<HTMLElement>(passage.selector) ?? undefined : undefined;
+        }
+      }
+      if (!target || target.closest('[data-intellect-root]')) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (markerTarget) {
+        markerTarget.button.hidden = false;
+        markerTarget.button.focus({ preventScroll: true });
+      }
+    };
+
     const clearHighlights = () => {
       const cssRegistry = (globalThis.CSS as unknown as {
         highlights?: { delete(name: string): boolean };
@@ -656,6 +674,9 @@ export default defineContentScript({
           button.disabled = response.ok;
         });
       });
+      body.querySelectorAll<HTMLButtonElement>('[data-show-source]').forEach((button) => {
+        button.addEventListener('click', () => focusSource(button.dataset.showSource ?? ''));
+      });
       body.querySelectorAll<HTMLButtonElement>('[data-workspace-kind]').forEach((button) => {
         button.addEventListener('click', async () => {
           const insight = result.insights.find((item) => item.id === button.dataset.workspaceId);
@@ -755,7 +776,7 @@ export default defineContentScript({
             <p class="ia-quote">“${escapeHtml(insight.sourceQuote)}”</p>
             ${insight.suggestedAction ? `<p class="ia-action"><strong>What you could do:</strong> ${escapeHtml(insight.suggestedAction)}</p>` : ''}
             <details class="ia-confidence"><summary>${Math.round(insight.confidence * 100)}% confidence</summary><p>${escapeHtml(insight.confidenceReason)}</p></details>
-            <div class="ia-row ia-primary-actions"><button class="ia-button" data-agent-plan="${escapeHtml(insight.id)}">Plan actions</button><button class="ia-button secondary" data-save="${escapeHtml(insight.id)}">Save</button><details class="ia-more-actions"><summary>More</summary><div class="ia-more-menu"><button class="ia-button ghost" data-workspace-kind="note" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Save this insight as a note">Add note</button><button class="ia-button ghost" data-workspace-kind="task" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Add this insight as a task">Add task</button><button class="ia-button ghost" data-remember="${escapeHtml(insight.id)}" aria-label="Remember this insight" title="Add a memory proposal for your review">Remember</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not useful</button></div></details></div>
+            <div class="ia-row ia-primary-actions"><button class="ia-button" data-agent-plan="${escapeHtml(insight.id)}">Plan actions</button><button class="ia-button secondary" data-save="${escapeHtml(insight.id)}">Save</button><button class="ia-button ghost" data-show-source="${escapeHtml(insight.id)}">Show source</button><details class="ia-more-actions"><summary>More</summary><div class="ia-more-menu"><button class="ia-button ghost" data-workspace-kind="note" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Save this insight as a note">Add note</button><button class="ia-button ghost" data-workspace-kind="task" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Add this insight as a task">Add task</button><button class="ia-button ghost" data-remember="${escapeHtml(insight.id)}" aria-label="Remember this insight" title="Add a memory proposal for your review">Remember</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not useful</button></div></details></div>
             <div class="ia-agent" data-agent-host></div>
           </article>`,
         )
