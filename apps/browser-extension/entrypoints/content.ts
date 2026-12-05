@@ -864,20 +864,24 @@ export default defineContentScript({
       if (!selection) return;
       setOpen(true);
       body.innerHTML = `<div class="ia-kicker">Selected text</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><div class="ia-spinner"></div><p class="ia-muted" style="text-align:center">Building a contextual explanation…</p>`;
-      const response = await sendRuntimeMessage({
-        type: 'EXPLAIN_SELECTION',
-        selection,
-        title: document.title,
-        url: location.href,
-      });
-      if (!response.ok || !('explanation' in response)) {
-        if (response.ok) renderError('Unexpected response.');
-        else renderError(response.error, response.code);
-        return;
+      try {
+        const response = await sendRuntimeMessage({
+          type: 'EXPLAIN_SELECTION',
+          selection,
+          title: document.title,
+          url: location.href,
+        });
+        if (!response.ok || !('explanation' in response)) {
+          if (response.ok) renderError('Unexpected response.');
+          else renderError(response.error, response.code);
+          return;
+        }
+        const result = response.explanation;
+        body.innerHTML = `<div class="ia-kicker">Contextual explanation</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><article class="ia-card"><h3>What it means</h3><p>${escapeHtml(result.explanation)}</p></article><article class="ia-card"><h3>Why it connects</h3><p>${escapeHtml(result.connection)}</p></article>${result.warning ? `<div class="ia-status warning">${escapeHtml(result.warning)}</div>` : ''}<div class="ia-status">${escapeHtml(result.provider)}</div>`;
+        renderChatThread();
+      } catch (error) {
+        renderError(error instanceof Error ? error.message : 'The selected text could not be explained.');
       }
-      const result = response.explanation;
-      body.innerHTML = `<div class="ia-kicker">Contextual explanation</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><article class="ia-card"><h3>What it means</h3><p>${escapeHtml(result.explanation)}</p></article><article class="ia-card"><h3>Why it connects</h3><p>${escapeHtml(result.connection)}</p></article>${result.warning ? `<div class="ia-status warning">${escapeHtml(result.warning)}</div>` : ''}<div class="ia-status">${escapeHtml(result.provider)}</div>`;
-      renderChatThread();
     };
 
     launcher.addEventListener('click', () => {
