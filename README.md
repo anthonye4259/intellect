@@ -2,7 +2,7 @@
 
 Intellect is an open-source, local-first AI productivity assistant for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**—then helps keep the next step in view.
 
-Version 0.9.5 focuses on a simple Chrome-first workflow: relevant pages can show one small anchored signal while quiet pages stay empty, and high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. Notes can be edited, copied, or kept entirely local.
+The current Chrome build (0.9.7) focuses on a simple Chrome-first workflow: relevant pages can show one small anchored signal while quiet pages stay empty, and high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. Notes can be edited, copied in bulk, emailed as a reviewed Gmail digest, or kept entirely local.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 
@@ -59,7 +59,7 @@ Until the Chrome Web Store listing is published:
 
 Start with the [guided Chrome install page](https://anthonye4259.github.io/intellect/install.html), or follow these steps:
 
-1. Download and unzip `intellectbrowser-extension-0.9.5-chrome.zip` from the latest GitHub release.
+1. Download and unzip the `*-chrome.zip` asset from the latest GitHub release.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
 3. Pin Intellect, enter one sentence about what matters to you, choose **Save & enable awareness**, and approve Chrome’s one-time website-access prompt.
 

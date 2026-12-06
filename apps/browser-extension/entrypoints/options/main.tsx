@@ -177,6 +177,32 @@ function emailActionForWorkspaceItem(item: WorkspaceItem): AgentActionProposal {
   };
 }
 
+function emailActionForWorkspaceItems(items: WorkspaceItem[]): AgentActionProposal {
+  const notes = items.filter((item) => item.kind === 'note');
+  const firstSource = notes.find((item) => item.sourceUrl && /^https?:\/\//i.test(item.sourceUrl));
+  const sourceUrl = firstSource?.sourceUrl ?? 'https://mail.google.com/';
+  const date = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  return {
+    id: `workspace-email-digest:${Date.now()}`,
+    tool: 'draft_email',
+    title: 'Email Intellect notes',
+    description: 'Open one prefilled Gmail draft with your selected notes. Nothing is sent automatically.',
+    risk: 'medium',
+    requiresConfirmation: true,
+    input: {
+      kind: 'draft_email',
+      subject: `Intellect notes — ${date}`.slice(0, 180),
+      body: notes.map(formatWorkspaceItemForCopy).join('\n\n---\n\n').slice(0, 4_000),
+    },
+    source: {
+      insightId: 'workspace-digest',
+      url: sourceUrl,
+      title: 'Intellect notes',
+    },
+    createdAt: new Date().toISOString(),
+  };
+}
+
 function Toggle({ checked, onChange, label, description, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; description: string; disabled?: boolean }) {
   return (
     <label className="toggle-row">
@@ -734,6 +760,37 @@ function App() {
     }
   };
 
+  const openNotes = () => workspaceItems.filter((item) => item.kind === 'note' && item.status === 'open');
+
+  const copyWorkspaceNotes = async () => {
+    const notes = openNotes();
+    if (workspaceBusyId || notes.length === 0) return;
+    setWorkspaceBusyId('notes');
+    try {
+      await navigator.clipboard.writeText(notes.map(formatWorkspaceItemForCopy).join('\n\n---\n\n'));
+      setNotice({ tone: 'success', text: `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} copied to the clipboard.` });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not copy those notes.' });
+    } finally {
+      setWorkspaceBusyId(undefined);
+    }
+  };
+
+  const emailWorkspaceNotes = async () => {
+    const notes = openNotes();
+    if (workspaceBusyId || notes.length === 0 || !window.confirm(`Open one prefilled Gmail draft with ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}? Nothing will be sent automatically.`)) return;
+    setWorkspaceBusyId('notes');
+    try {
+      const response = await sendRuntimeMessage({ type: 'EXECUTE_ACTION', action: emailActionForWorkspaceItems(notes), confirmed: true });
+      if (!response.ok) throw new Error(response.error);
+      setNotice({ tone: 'success', text: 'Gmail notes draft opened for review.' });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not open the Gmail notes draft.' });
+    } finally {
+      setWorkspaceBusyId(undefined);
+    }
+  };
+
   const emailWorkspaceItem = async (item: WorkspaceItem) => {
     if (workspaceBusyId || !window.confirm('Open a prefilled Gmail draft for this note? Nothing will be sent automatically.')) return;
     setWorkspaceBusyId(item.id);
@@ -1226,7 +1283,7 @@ function App() {
               <div><p className="eyebrow">Agentic workspace</p><h1>Keep the next step.</h1><p>Notes and tasks stay on this device until you choose where to send them.</p></div>
             </div>
             <Card className="workspace-hero">
-              <div className="card-heading"><div><h2>A quiet inbox for useful things</h2><p>From any insight, choose Note or Task. With Quiet memory on, Intellect can also write a source-backed note here with the summary, why it matters, possible help or risk, and the exact source passage. Nothing is sent, scheduled, or shared automatically.</p></div><span className="status-pill ready">Local</span></div>
+              <div className="card-heading"><div><h2>A quiet inbox for useful things</h2><p>From any insight, choose Note or Task. With Quiet memory on, Intellect can also write a source-backed note here with the summary, why it matters, possible help or risk, and the exact source passage. Nothing is sent, scheduled, or shared automatically.</p></div><div className="workspace-hero-actions">{workspaceSummary.notes > 0 && <><Button variant="quiet" disabled={workspaceBusyId === 'notes'} onClick={() => void copyWorkspaceNotes()}>Copy notes</Button><Button variant="secondary" disabled={workspaceBusyId === 'notes'} onClick={() => void emailWorkspaceNotes()}>Email notes</Button></>}<span className="status-pill ready">Local</span></div></div>
             </Card>
             <div className="workspace-summary" aria-label="Workspace summary"><div><span>Open</span><strong>{workspaceSummary.open}</strong><small>needs attention</small></div><div><span>Done</span><strong>{workspaceSummary.done}</strong><small>completed tasks</small></div><div><span>Notes</span><strong>{workspaceSummary.notes}</strong><small>kept locally</small></div></div>
             <form className="ui-card workspace-capture" onSubmit={(event) => void saveWorkspaceDraft(event)}>
