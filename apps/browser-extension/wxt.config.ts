@@ -30,7 +30,7 @@ export default defineConfig({
     name: 'Intellect — AI Productivity',
     short_name: 'Intellect',
     description: 'A private, local-first AI productivity assistant that highlights what matters and helps with the next step.',
-    version: '0.9.9',
+    version: '0.9.11',
     minimum_chrome_version: '120',
     permissions: ['storage', 'contextMenus', 'activeTab', 'scripting'],
     optional_permissions: ['alarms', 'notifications'],

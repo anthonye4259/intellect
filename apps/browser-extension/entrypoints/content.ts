@@ -1,4 +1,5 @@
 import {
+  detectComplexJargon,
   extractPageContext,
   getSocialPostSelectors,
   isSocialFeedUrl,
@@ -9,6 +10,7 @@ import type {
   PageChatCitation,
   PageConversationTurn,
   PersonalizedInsight,
+  SelectionExplanation,
 } from '@intellect/intelligence-engine';
 import type { AgentActionProposal } from '@intellect/action-engine';
 import type { SavedInsight, WorkspaceItem, WorkspaceItemKind } from '@intellect/personal-memory';
@@ -52,6 +54,7 @@ const CSS = `
   .ia-inline-signal:hover { box-shadow: 0 10px 30px rgba(0,0,0,.2); }
   .ia-inline-signal strong { display: block; margin-bottom: 2px; font-size: 11px; }
   .ia-inline-signal span { display: block; color: #6e6e73; }
+  .ia-jargon-signal { border-left-color: #34a853; }
   .ia-panel {
     position: fixed; top: 14px; right: 14px; bottom: 14px; z-index: 2147483647;
     width: min(390px, calc(100vw - 28px)); border: 1px solid rgba(92,76,57,.16); border-radius: 22px;
@@ -464,6 +467,9 @@ export default defineContentScript({
     let feedTimer: number | undefined;
     let feedCooldownUntil = 0;
     let markerTargets: Array<{ button: HTMLButtonElement; target: HTMLElement; passageId: string }> = [];
+    let jargonTarget: { button: HTMLButtonElement; target: HTMLElement } | undefined;
+    let jargonInFlight = false;
+    let lastJargonFingerprint = '';
     let citationFlashTimer: number | undefined;
     let chatMessages: ChatMessage[] = [];
     let chatPending = false;
@@ -548,6 +554,23 @@ export default defineContentScript({
           button.style.top = `${Math.min(window.innerHeight - 12, Math.max(12, rect.top + 18))}px`;
         }
       }
+      if (jargonTarget) {
+        const { button, target } = jargonTarget;
+        const rect = target.getBoundingClientRect();
+        const visible = rect.bottom >= 0 && rect.top <= window.innerHeight && rect.right >= 0;
+        button.hidden = !visible;
+        if (visible) {
+          const width = button.offsetWidth || Math.min(320, window.innerWidth - 28);
+          const height = button.offsetHeight || 64;
+          const left = Math.min(window.innerWidth - width - 12, Math.max(12, rect.left));
+          const below = rect.bottom + 10;
+          const top = below + height <= window.innerHeight
+            ? below
+            : Math.max(12, rect.top - height - 10);
+          button.style.left = `${left}px`;
+          button.style.top = `${top}px`;
+        }
+      }
     };
 
     const focusPassage = (passageId: string, quote?: string) => {
@@ -614,7 +637,8 @@ export default defineContentScript({
     const highlightSelectedText = (selectedText: string) => {
       clearSelectionHighlight();
       const nativeSelection = document.getSelection();
-      let range: Range | undefined = pendingSelectionRange?.cloneRange();
+      const pendingText = pendingSelectionRange?.toString().trim();
+      let range: Range | undefined = pendingText === selectedText ? pendingSelectionRange?.cloneRange() : undefined;
       pendingSelectionRange = undefined;
       if (!range && nativeSelection && nativeSelection.rangeCount > 0 && !nativeSelection.isCollapsed) {
         const candidate = nativeSelection.getRangeAt(0).cloneRange();
@@ -636,7 +660,7 @@ export default defineContentScript({
       const startElement = range.startContainer.nodeType === Node.ELEMENT_NODE
         ? range.startContainer as Element
         : range.startContainer.parentElement;
-      const target = (startElement?.closest('article, main, p, li, section, div') as HTMLElement | null) ?? startElement;
+      const target = ((startElement?.closest('article, main, p, li, section, div') as HTMLElement | null) ?? startElement) as HTMLElement | null | undefined;
       target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       const cssRegistry = (globalThis.CSS as unknown as {
         highlights?: { set(name: string, highlight: unknown): void };
@@ -656,6 +680,11 @@ export default defineContentScript({
     const focusSource = (insightId: string) => {
       const insight = analysis?.insights.find((item) => item.id === insightId);
       if (insight) focusPassage(insight.passageId, insight.sourceQuote);
+    };
+
+    const clearJargonSignal = () => {
+      jargonTarget?.button.remove();
+      jargonTarget = undefined;
     };
 
     const clearHighlights = () => {
@@ -681,6 +710,7 @@ export default defineContentScript({
         element.style.removeProperty('background-image');
         element.style.removeProperty('border-radius');
       });
+      clearJargonSignal();
       markerLayer.replaceChildren();
       markerTargets = [];
     };
@@ -1014,12 +1044,75 @@ export default defineContentScript({
         }
         lastFeedFingerprint = fingerprint;
         renderAnalysis(response.analysis, response.cached, context);
+        void maybeSimplifyJargon(context);
       } catch (error) {
         if (!suppressLoading) {
           renderError(error instanceof Error ? error.message : 'Unexpected page-analysis error.');
         }
       } finally {
         analysisInFlight = false;
+      }
+    };
+
+    const renderSelectionResult = (selection: string, result: SelectionExplanation) => {
+      const terms = result.terms?.length
+        ? `<article class="ia-card"><h3>Key terms</h3><ul class="ia-term-list">${result.terms.map((item) => `<li><strong>${escapeHtml(item.term)}</strong> — ${escapeHtml(item.meaning)}</li>`).join('')}</ul></article>`
+        : '';
+      body.innerHTML = `<div class="ia-kicker">Plain English</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><article class="ia-card"><h3>What it means</h3><p>${escapeHtml(result.explanation)}</p></article>${terms}<article class="ia-card"><h3>Why it connects</h3><p>${escapeHtml(result.connection)}</p></article>${result.warning ? `<div class="ia-status warning">${escapeHtml(result.warning)}</div>` : ''}<div class="ia-status">${escapeHtml(result.provider)}</div>`;
+      renderChatThread();
+    };
+
+    const renderJargonSignal = (
+      context: ExtractedPageContext,
+      passageId: string,
+      selection: string,
+      result: SelectionExplanation,
+    ) => {
+      const passage = context.passages.find((item) => item.id === passageId);
+      const target = passage ? document.querySelector<HTMLElement>(passage.selector) : undefined;
+      if (!target || target.closest('[data-intellect-root]')) return;
+      clearJargonSignal();
+      const signal = document.createElement('button');
+      signal.type = 'button';
+      signal.className = 'ia-inline-signal ia-jargon-signal';
+      signal.innerHTML = `<strong>Plain English</strong><span>${escapeHtml(compactText(result.explanation, 220))}</span>`;
+      signal.setAttribute('aria-label', `Simplify technical language: ${compactText(result.explanation, 180)}`);
+      signal.addEventListener('click', () => {
+        setOpen(true);
+        highlightSelectedText(selection);
+        renderSelectionResult(selection, result);
+      });
+      markerLayer.append(signal);
+      jargonTarget = { button: signal, target };
+      positionMarkers();
+    };
+
+    const maybeSimplifyJargon = async (context: ExtractedPageContext) => {
+      if (!settings.autoAnalyze || settings.attentionMode === 'quiet' || jargonInFlight) return;
+      const candidate = context.passages
+        .map((passage) => ({ passage, jargon: detectComplexJargon(passage.text) }))
+        .filter((item): item is { passage: ExtractedPageContext['passages'][number]; jargon: NonNullable<ReturnType<typeof detectComplexJargon>> } => Boolean(item.jargon))
+        .sort((left, right) => (right.jargon.score - left.jargon.score) || (left.passage.position - right.passage.position))[0];
+      if (!candidate) return;
+      const fingerprint = `${candidate.passage.id}:${candidate.jargon.text}`;
+      if (fingerprint === lastJargonFingerprint) return;
+      lastJargonFingerprint = fingerprint;
+      jargonInFlight = true;
+      try {
+        const response = await sendRuntimeMessage({
+          type: 'EXPLAIN_SELECTION',
+          selection: candidate.jargon.text,
+          title: context.title,
+          url: context.url,
+        });
+        if (response.ok && 'explanation' in response && response.explanation.provider !== 'local-relevance' && !response.explanation.warning) {
+          renderJargonSignal(context, candidate.passage.id, candidate.jargon.text, response.explanation);
+        }
+      } catch {
+        // Automatic reading help is optional; never turn a model/network failure
+        // into a visible page error or an unhandled background rejection.
+      } finally {
+        jargonInFlight = false;
       }
     };
 
@@ -1042,12 +1135,7 @@ export default defineContentScript({
           else renderError(response.error, response.code);
           return;
         }
-        const result = response.explanation;
-        const terms = result.terms?.length
-          ? `<article class="ia-card"><h3>Key terms</h3><ul class="ia-term-list">${result.terms.map((item) => `<li><strong>${escapeHtml(item.term)}</strong> — ${escapeHtml(item.meaning)}</li>`).join('')}</ul></article>`
-          : '';
-        body.innerHTML = `<div class="ia-kicker">Plain English</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><article class="ia-card"><h3>What it means</h3><p>${escapeHtml(result.explanation)}</p></article>${terms}<article class="ia-card"><h3>Why it connects</h3><p>${escapeHtml(result.connection)}</p></article>${result.warning ? `<div class="ia-status warning">${escapeHtml(result.warning)}</div>` : ''}<div class="ia-status">${escapeHtml(result.provider)}</div>`;
-        renderChatThread();
+        renderSelectionResult(selection, response.explanation);
       } catch (error) {
         renderError(error instanceof Error ? error.message : 'The selected text could not be explained.');
       }

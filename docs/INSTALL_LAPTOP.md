@@ -17,7 +17,7 @@ For a guided path, open the [Chrome install page](https://anthonye4259.github.io
 9. Use `⌘⇧I` / `Alt+Shift+I` to open or close the panel, and `⌘⇧A` / `Alt+Shift+A` to analyze the current tab without opening the popup. You can change these in the browser’s **Keyboard shortcuts** page.
 10. For technical reading, select a passage and choose **Simplify with Intellect** from the selection chip or right-click menu. Intellect underlines that exact source passage and explains it in plain English with brief key-term definitions.
 
-The extension works immediately with private local relevance, highlights, summaries, memory, notes, tasks, and guarded action plans. A model is optional.
+The extension works immediately with private local relevance, highlights, summaries, memory, notes, tasks, and guarded action plans. A model is optional. When automatic passive analysis is enabled in **Assist** or **Focus** mode and you connect a model, Intellect can quietly detect one high-confidence jargon-heavy passage per page and place a plain-English summary beside it. No model means no automatic rewrite or cloud call.
 
 ## If you do not want to install an extension
 

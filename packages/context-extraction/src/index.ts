@@ -36,6 +36,47 @@ export interface ExtractedPageContext {
   extractedAt: string;
 }
 
+export interface JargonCandidate {
+  text: string;
+  score: number;
+  reasons: string[];
+}
+
+const JARGON_PATTERNS = /(?:ability|ality|asymptot|backprop|bandwidth|causal|concurren|counterfactual|cryptograph|differentiab|econometr|embedding|epigenet|heterogen|immuno|inference|interoperab|latency|metabol|multimod|normaliz|observabil|ontology|orchestrat|phenotyp|probabil|protocol|quantum|regression|regulariz|scalab|spectroscop|stochast|telemetr|throughput|tokeniz|transformer|vectoriz)/i;
+
+/**
+ * Finds one likely jargon-heavy sentence without sending page content anywhere.
+ * This is intentionally conservative: it is an affordance for plain-English
+ * help, not a claim that ordinary prose is difficult.
+ */
+export function detectComplexJargon(text: string): JargonCandidate | undefined {
+  const sentences = text
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 80 && sentence.length <= 1_000);
+  let best: JargonCandidate | undefined;
+  for (const sentence of sentences) {
+    const words = sentence.match(/[\p{L}][\p{L}'’-]*/gu) ?? [];
+    if (words.length < 12) continue;
+    const longWords = words.filter((word) => word.length >= 11).length;
+    const jargonWords = words.filter((word) => JARGON_PATTERNS.test(word)).length;
+    const acronyms = sentence.match(/\b[A-Z][A-Z0-9-]{2,}\b/g)?.length ?? 0;
+    const parenthetical = /\([^)]{4,}\)/.test(sentence) ? 1 : 0;
+    const reasons: string[] = [];
+    if (jargonWords >= 2) reasons.push('specialized terms');
+    if (acronyms > 0) reasons.push('acronyms');
+    if (longWords >= 3) reasons.push('dense wording');
+    if (parenthetical > 0) reasons.push('technical detail');
+    const score = (jargonWords * 2) + (acronyms * 2) + Math.min(longWords, 3) + parenthetical;
+    if (score < 6 || reasons.length === 0 || (jargonWords < 2 && acronyms === 0)) continue;
+    if (!best || score > best.score) {
+      best = { text: sentence, score, reasons };
+    }
+  }
+  return best;
+}
+
 const CONTENT_SELECTORS = [
   'article p',
   'main p',

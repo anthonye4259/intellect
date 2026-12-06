@@ -2,7 +2,7 @@
 
 Intellect is an open-source, local-first AI productivity assistant for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**—then helps keep the next step in view.
 
-The current Chrome build (0.9.9) focuses on a simple Chrome-first workflow: relevant pages can show one small anchored signal while quiet pages stay empty, and high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. Select any technical passage and Intellect can simplify it into plain English, define the key terms, and keep the exact source passage underlined while you read. Notes can be edited, copied in bulk, emailed as a reviewed Gmail digest, or kept entirely local.
+The current Chrome build (0.9.11) focuses on a simple Chrome-first workflow: relevant pages can show one small anchored signal while quiet pages stay empty, and high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. In automatic Assist or Focus mode, Intellect locally detects one high-confidence jargon-heavy passage and, when a model is connected, places a small plain-English summary beside its source. You can also select any technical passage yourself; Intellect defines the key terms and keeps the exact source passage underlined while you read. Notes can be edited, copied in bulk, emailed as a reviewed Gmail digest, or kept entirely local.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 

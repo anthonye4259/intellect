@@ -1,7 +1,14 @@
-import { extractPageContext } from '@intellect/context-extraction';
+import { detectComplexJargon, extractPageContext } from '@intellect/context-extraction';
 import { describe, expect, it } from 'vitest';
 
 describe('page extraction', () => {
+  it('detects jargon-heavy sentences locally without flagging ordinary prose', () => {
+    const candidate = detectComplexJargon('The platform uses vectorized embeddings and probabilistic inference to improve interoperability across distributed systems. This lets different tools work together more reliably.');
+    expect(candidate?.text).toContain('vectorized embeddings');
+    expect(candidate?.reasons).toContain('specialized terms');
+    expect(detectComplexJargon('The team published a short update about the new office and its opening date.')).toBeUndefined();
+  });
+
   it('extracts main content and recognizes job pages', () => {
     document.documentElement.innerHTML = `
       <head><title>Robotics Engineer</title><meta name="description" content="Join our autonomy team"></head>
