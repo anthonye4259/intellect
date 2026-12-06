@@ -2,7 +2,7 @@
   "name": "personal-intelligence-assistant",
   "version": "0.9.5",
   "private": true,
-  "description": "A local-first AI productivity assistant for the web, desktop, and mobile.",
+  "description": "A local-first AI reading and information notetaker for Chrome.",
   "license": "Apache-2.0",
   "type": "module",
   "workspaces": [
@@ -10,7 +10,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace @intellect/browser-extension && npm run build --workspace @intellect/mobile-web && npm run build --workspace @intellect/sync-server",
+    "build": "npm run build --workspace @intellect/browser-extension && npm run build --workspace @intellect/sync-server",
     "dev": "npm run dev --workspace @intellect/browser-extension",
     "package:chrome": "npm run zip --workspace @intellect/browser-extension",
     "package:edge": "npm run zip --workspace @intellect/browser-extension -- --browser edge",
@@ -19,7 +19,7 @@
     "package:mobile-web": "npm run build --workspace @intellect/mobile-web",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "npm run compile:packages && npm run typecheck --workspace @intellect/browser-extension && npm run typecheck --workspace @intellect/mobile-web && npm run build --workspace @intellect/sync-server",
+    "typecheck": "npm run compile:packages && npm run typecheck --workspace @intellect/browser-extension && npm run build --workspace @intellect/sync-server",
     "compile:packages": "tsc -p tsconfig.packages.json --noEmit",
     "verify:manifest": "node scripts/verify-manifest.mjs",
     "check": "npm run typecheck && npm test && npm run build && npm run verify:manifest"

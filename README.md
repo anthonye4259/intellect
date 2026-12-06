@@ -1,6 +1,6 @@
 # Intellect
 
-Intellect is an open-source, local-first AI productivity assistant for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**—then helps keep the next step in view.
+Intellect is an open-source, local-first AI reading and information notetaker for Chrome on a laptop. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**—then helps keep the next step in view.
 
 The current Chrome build (0.9.12) focuses on a simple Chrome-first workflow: relevant pages can show one small anchored signal while quiet pages stay empty, and high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. In automatic Assist or Focus mode, Intellect locally detects one high-confidence jargon-heavy passage and, when a model is connected, places a small plain-English summary beside its source. You can also select any technical passage yourself; Intellect defines the key terms and keeps the exact source passage underlined while you read. Notes can be edited, copied in bulk, emailed as a reviewed Gmail digest, or kept entirely local.
 
@@ -30,23 +30,12 @@ Intellect is intentionally persona-neutral: it is for startup professionals, fou
 ### Laptop
 
 - Chrome extension works on macOS, Windows, and Linux with the same local-first behavior.
-- The same verified source packages for Edge and Firefox; see [cross-browser laptop builds](docs/CROSS_BROWSER.md).
-- Native universal Intel/Apple Silicon macOS 12+ intelligence desk with `⌘⇧I`, clipboard/selection analysis, simple conversation, verified quotes, recent-turn context, and no required account or model.
-- Optional loopback-only Mac–Chrome bridge. The extension can hand the current extracted tab to the open Mac desk over `127.0.0.1`; no page content is sent to a hosted Intellect service.
-- User-owned Gemini Free, OpenRouter Free, and Ollama connections; cloud credentials live in macOS Keychain and the project carries no shared inference key.
-- Optional one-time macOS Accessibility permission enables user-invoked selected-text analysis from other apps; it never continuously watches the screen.
-- A temporary visual outline shows which selected text was read, then disappears.
 
-### Phone
-
-- Installable responsive PWA with offline shell, local profile, local analysis, saved signal feed, and encrypted sync.
-- Android Web Share Target support for text, titles, and URLs.
-- iPhone home-screen installation through Safari with paste/share-in workflows and no App Store dependency.
-- Native SwiftUI source for iOS 17+ with a Share Sheet for text and URLs, on-device Vision OCR for explicitly shared screenshots, and Shortcuts/Siri/Spotlight App Intents.
+The current release is intentionally Chrome-only. Phone, Safari, native desktop, Edge, and Firefox builds are future work; they are not part of the install or support path below.
 
 ### Privacy and continuity
 
-- End-to-end encrypted, opt-in sync across extension and phone web clients.
+- End-to-end encrypted, opt-in sync for backing up and moving extension memory between Chrome profiles.
 - AES-GCM encryption in the client; the server stores only an opaque ciphertext envelope and never receives the decryption secret.
 - Conflict-safe revisions, local/remote merge, delete tombstones, private pairing links, disconnect, and permanent remote-vault deletion.
 - Self-hostable Node server and Docker image; no account, telemetry, advertising, or hosted dependency.
@@ -74,27 +63,9 @@ For a copy-paste checklist, see [Install Intellect on a laptop](docs/INSTALL_LAP
 
 If you do not want to install an extension, use the [no-extension bookmarklet](docs/NO_EXTENSION.md) for one-click manual page analysis. Automatic tab awareness and in-page highlights require the extension because Chrome does not let a normal website inspect or draw over other tabs.
 
-### macOS companion
+### Phone and other browsers
 
-The Chrome Web Store distribution does not require this companion. It remains open-source for contributors who want a native menu-bar build, but Chrome users can ignore this section.
-
-1. Open the latest `Intellect-*-macOS.dmg` from the GitHub release.
-2. Drag **Intellect** to Applications. Tagged releases are signed and notarized; local builds may require Control-click → **Open** the first time.
-3. Add one sentence about what matters to you.
-4. Copy text anywhere and press `⌘⇧I`.
-5. Optionally choose **Enable Selected Text…** once to analyze the current selection without copying.
-6. Choose **Model settings** only if you want conversation; connect Gemini Free, OpenRouter Free, or Ollama. The Chrome companion remains the browser eyes for automatic tab highlights.
-
-With both the Mac app and extension open, choose **Connect Mac desk** in the extension popup once. Intellect then shares the current extracted tab with the Mac desk locally; the extension remains fully usable if the Mac app is closed.
-
-### Phone without an app store
-
-Open **[Intellect for phone](https://anthonye4259.github.io/intellect/)**. The repository publishes this installable web app to GitHub Pages on every `main` build.
-
-- iPhone: Safari → Share → **Add to Home Screen**.
-- Android: Chrome → **Install app**. Installed Chromium browsers can also expose Intellect in the system Share menu.
-
-The native iPhone Share Sheet is source-ready but still requires Xcode and Apple signing to install, even when it is sideloaded rather than distributed through the App Store. See [apps/ios/README.md](apps/ios/README.md).
+There is no phone, Safari, Edge, Firefox, or native Mac installer in the current distribution. Keeping one Chrome build is deliberate: it makes the first-run experience, permissions, and support path simple while the core reading layer is validated.
 
 ## Attention modes
 
@@ -125,15 +96,12 @@ Run the bundled server locally:
 docker compose up -d --build
 ```
 
-Then open **Settings → Sync**, create a private vault, and copy the pairing link to the other device. A phone cannot reach a laptop’s `127.0.0.1`; cross-device use requires an HTTPS deployment or private network address. See [docs/SYNC_SERVER.md](docs/SYNC_SERVER.md).
+Then open **Settings → Sync**, create a private vault, and copy the pairing link to another Chrome profile. Cross-device use requires an HTTPS deployment or private network address. See [docs/SYNC_SERVER.md](docs/SYNC_SERVER.md).
 
 ## Architecture
 
 ```text
 apps/browser-extension       Chrome UI, live feed adapters, exact highlights, memory and sync client
-apps/mobile-web              Installable offline phone PWA and Android share target
-apps/desktop                 Native macOS menu-bar, selected-text companion, and loopback browser bridge
-apps/ios                     SwiftUI app, Share Extension, Vision OCR, and App Intents source
 apps/sync-server             Self-hosted opaque encrypted-vault service
 packages/context-extraction  DOM and social-feed context adapters
 packages/action-engine       Allowlisted planning, validation, approval, destinations, and audit records
@@ -153,14 +121,10 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AGENT_ACTIONS.md](docs/
 
 ```sh
 npm ci
-npm run check             # types, tests, extension, PWA, sync server, manifest
+npm run check             # types, tests, Chrome extension, sync server, manifest
 npm run dev               # Chrome extension development
 npm run package:chrome    # Chrome release zip
-
-apps/desktop/IntellectMac/build.sh
 ```
-
-The iOS build uses XcodeGen and full Xcode. Its checked source can still be syntax-checked with Command Line Tools; GitHub CI generates and compiles the actual iOS project on a macOS runner.
 
 ## Trust boundaries
 
@@ -177,7 +141,7 @@ See [SECURITY.md](SECURITY.md) before reporting a vulnerability.
 
 ## Platform boundary
 
-iOS does not allow an ordinary third-party app to continuously read or draw over X, Instagram, iMessage, or other native apps. Intellect therefore uses the surfaces Apple actually permits: Share Sheet, screenshots selected by the user, App Intents, and a Safari Web Extension container. The Chrome extension provides the richest automatic overlay on laptop web feeds; the phone experience is intentionally quieter and user-invoked.
+The supported surface today is Chrome on a laptop. Chrome grants the extension a clear, user-approved path to read ordinary web tabs and place exact, source-backed highlights in the page. Phone and native-app overlays are intentionally out of scope for this release; they will require separate platform-specific work and permissions.
 
 ## Contributing and license
 
