@@ -354,6 +354,8 @@ function createSavedInsight(insight: PersonalizedInsight): SavedInsight {
     affectedAreas: insight.affectedAreas,
     urgency: insight.urgency,
     sourceQuote: insight.sourceQuote,
+    category: insight.category,
+    capture: 'manual',
     createdAt: new Date().toISOString(),
   };
 }

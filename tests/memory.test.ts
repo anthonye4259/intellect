@@ -147,6 +147,29 @@ describe('memory editing', () => {
     await expect(repository.listInsights()).resolves.toEqual([]);
   });
 
+  it('keeps automatic notes separate from confirmed memory', async () => {
+    const repository = new PersonalMemoryRepository(new MemoryStore());
+    await repository.saveAutomaticInsight({
+      id: 'automatic:research',
+      url: 'https://example.com/research',
+      title: 'New robotics research',
+      summary: 'A useful research signal was found.',
+      whyItMatters: 'It connects to a learning objective.',
+      sourceQuote: 'Robotics research is advancing quickly.',
+      category: 'learning',
+      capture: 'automatic',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    await expect(repository.listInsights()).resolves.toMatchObject([{ capture: 'automatic' }]);
+    const proposal = await repository.proposeMemoryFromAutomaticInsight('automatic:research');
+    expect(proposal?.status).toBe('inferred');
+    expect(proposal?.source).toBe('automatic');
+    expect(proposal?.category).toBe('knowledge');
+    await repository.setRecordStatus(proposal!.id, 'confirmed');
+    await expect(repository.proposeMemoryFromAutomaticInsight('automatic:research')).resolves.toMatchObject({ status: 'confirmed' });
+  });
+
   it('rejects unsafe workspace source links while preserving valid items', async () => {
     const repository = new PersonalMemoryRepository(new MemoryStore());
     const item = {

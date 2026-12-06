@@ -16,6 +16,7 @@ import { createModelProvider } from '@intellect/model-providers';
 import {
   hasProfileContext,
   PersonalMemoryRepository,
+  type SavedInsight,
   type WorkspaceItem,
 } from '@intellect/personal-memory';
 import { mayAnalyzeUrl } from '@intellect/privacy';
@@ -45,6 +46,70 @@ const semanticMemory = new IndexedDbVectorMemory();
 const QUIET_RECAP_ALARM = 'intellect-quiet-recap';
 const QUIET_RECAP_NOTIFICATION = 'intellect-quiet-recap-notification';
 const RECAP_PERMISSIONS: chrome.permissions.Permissions = { permissions: ['alarms', 'notifications'] };
+const AUTOMATIC_MEMORY_BLOCKED_HOSTS = new Set([
+  'chatgpt.com',
+  'chat.openai.com',
+  'claude.ai',
+  'gemini.google.com',
+  'mail.google.com',
+  'outlook.live.com',
+]);
+
+function stableHash(value: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function automaticInsightFromAnalysis(
+  context: Parameters<typeof analyzePage>[0],
+  analysis: AnalysisResult,
+): SavedInsight | undefined {
+  if (analysis.status !== 'relevant' || analysis.insights.length === 0) return undefined;
+  try {
+    const hostname = new URL(context.url).hostname.toLowerCase();
+    if ([...AUTOMATIC_MEMORY_BLOCKED_HOSTS].some((host) => hostname === host || hostname.endsWith(`.${host}`))) return undefined;
+  } catch {
+    return undefined;
+  }
+  const insight = [...analysis.insights]
+    .sort((left, right) => right.confidence - left.confidence)[0];
+  if (!insight || (analysis.relevanceScore < 50 && insight.confidence < 0.65)) return undefined;
+  const now = new Date().toISOString();
+  const id = `automatic:${stableHash(`${context.url}|${insight.sourceQuote}`)}`;
+  return {
+    id,
+    url: context.url,
+    title: insight.title,
+    summary: analysis.summary,
+    whyItMatters: insight.whyItMatters,
+    potentialEffect: insight.potentialEffect,
+    affectedAreas: insight.affectedAreas,
+    urgency: insight.urgency,
+    sourceQuote: insight.sourceQuote,
+    category: insight.category,
+    capture: 'automatic',
+    createdAt: now,
+  };
+}
+
+async function captureAutomaticMemory(
+  context: Parameters<typeof analyzePage>[0],
+  analysis: AnalysisResult,
+  enabled: boolean,
+): Promise<void> {
+  if (!enabled) return;
+  const insight = automaticInsightFromAnalysis(context, analysis);
+  if (!insight) return;
+  const prior = (await memory.listInsights()).find((item) => item.id === insight.id);
+  await memory.saveAutomaticInsight(insight);
+  if (!prior) await memory.proposeMemoryFromAutomaticInsight(insight.id);
+  await semanticMemory.sync(await memory.exportAll());
+  void syncIfConnected().catch(() => undefined);
+}
 
 async function hasQuietRecapPermission(): Promise<boolean> {
   return chrome.permissions.contains(RECAP_PERMISSIONS);
@@ -399,7 +464,10 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
   const cacheKey = `${createAnalysisCacheKey(request.context, profile)}-${providerSettings.id}-${providerSettings.model}-${memoryVersion}`;
   if (!request.force) {
     const cached = await getCachedAnalysis<AnalysisResult>(cacheKey);
-    if (cached) return { ok: true, analysis: cached, cached: true };
+    if (cached) {
+      await captureAutomaticMemory(request.context, cached, settings.automaticMemoryEnabled && request.intent === 'automatic');
+      return { ok: true, analysis: cached, cached: true };
+    }
   }
 
   if (providerSettings.id !== 'ollama') {
@@ -440,6 +508,7 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
     await recordUsage(analysis.provider.inputTokens ?? 0, analysis.provider.outputTokens ?? 0);
   }
   if (!analysis.provider.warning) await setCachedAnalysis(cacheKey, analysis);
+  await captureAutomaticMemory(request.context, analysis, settings.automaticMemoryEnabled && request.intent === 'automatic');
   return { ok: true, analysis };
 }
 

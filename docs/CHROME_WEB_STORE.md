@@ -17,7 +17,7 @@ Version 0.4 starts in instant local mode. The store listing should lead with: **
 
 ## Permission disclosure
 
-- `storage`: stores the confirmed profile, settings, saved insights, feedback, cache, usage counters, and optional encrypted-sync configuration locally.
+- `storage`: stores the confirmed profile, settings, saved insights, optional quiet-memory notes and reviewable proposals, feedback, cache, usage counters, and optional encrypted-sync configuration locally. Quiet-memory notes are off by default and never become confirmed profile context automatically.
 - `contextMenus`: offers “Explain with Intellect” for user-selected text.
 - `activeTab`: gives temporary access only after the user invokes the extension.
 - `scripting`: injects the assistant into the active tab or user-approved passive sites.

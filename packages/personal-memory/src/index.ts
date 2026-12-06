@@ -56,7 +56,7 @@ const memoryRecordSchema = z.object({
   content: memoryContentSchema,
   status: z.enum(['confirmed', 'inferred', 'temporary']),
   confidence: z.number().min(0).max(1),
-  source: z.enum(['onboarding', 'feedback', 'saved-insight', 'manual']),
+  source: z.enum(['onboarding', 'feedback', 'saved-insight', 'automatic', 'manual']),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   expiresAt: z.string().datetime().optional(),
@@ -68,7 +68,7 @@ export interface MemoryRecord {
   content: string;
   status: MemoryStatus;
   confidence: number;
-  source: 'onboarding' | 'feedback' | 'saved-insight' | 'manual';
+  source: 'onboarding' | 'feedback' | 'saved-insight' | 'automatic' | 'manual';
   createdAt: string;
   updatedAt: string;
   expiresAt?: string;
@@ -86,6 +86,8 @@ export interface SavedInsight {
   sourceQuote?: string;
   createdAt: string;
   feedback?: 'useful' | 'not-useful';
+  capture?: 'manual' | 'automatic';
+  category?: 'opportunity' | 'risk' | 'development' | 'learning' | 'connection';
 }
 
 export interface SavedInsightCluster {
@@ -136,6 +138,8 @@ const savedInsightSchema = z.object({
   sourceQuote: z.string().trim().max(2_000).optional(),
   createdAt: z.string().datetime(),
   feedback: z.enum(['useful', 'not-useful']).optional(),
+  capture: z.enum(['manual', 'automatic']).default('manual'),
+  category: z.enum(['opportunity', 'risk', 'development', 'learning', 'connection']).optional(),
 });
 
 const workspaceItemSchema = z.object({
@@ -523,6 +527,26 @@ export class PersonalMemoryRepository {
     );
   }
 
+  /**
+   * Stores a high-confidence page signal as a quiet, source-backed note.
+   * Automatic notes never replace a note the user saved themselves.
+   */
+  async saveAutomaticInsight(insight: SavedInsight): Promise<void> {
+    const validated = savedInsightSchema.parse({ ...insight, capture: 'automatic' }) as SavedInsight;
+    const insights = await this.listInsights();
+    const existing = insights.find((item) => item.id === validated.id);
+    if (existing?.capture === 'manual') return;
+    const next = {
+      ...validated,
+      ...(existing?.createdAt ? { createdAt: existing.createdAt } : {}),
+      ...(existing?.feedback ? { feedback: existing.feedback } : {}),
+    };
+    await this.store.set(
+      MEMORY_KEYS.insights,
+      [next, ...insights.filter((item) => item.id !== validated.id)].slice(0, 500),
+    );
+  }
+
   async updateInsightFeedback(id: string, feedback: SavedInsight['feedback']): Promise<void> {
     const validatedFeedback = z.enum(['useful', 'not-useful']).optional().parse(feedback);
     const insights = await this.listInsights();
@@ -585,6 +609,34 @@ export class PersonalMemoryRepository {
       status: 'inferred',
       confidence: Math.min(0.9, (existing?.confidence ?? 0.45) + 0.1),
       source: 'feedback',
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    await this.upsertRecord(record);
+    return record;
+  }
+
+  /**
+   * Turns an automatically captured signal into an explicitly reviewable
+   * memory proposal. It is never added to the confirmed profile silently.
+   */
+  async proposeMemoryFromAutomaticInsight(id: string): Promise<MemoryRecord | undefined> {
+    const insight = (await this.listInsights()).find((item) => item.id === id);
+    if (!insight || insight.capture !== 'automatic') return undefined;
+    const content = `Potential interest: ${insight.title}`.trim().slice(0, 500);
+    const proposalId = `automatic-${stableHash(content.toLowerCase()).toString(36)}`;
+    const records = await this.listRecords();
+    const existing = records.find((record) => record.id === proposalId);
+    if (existing?.status === 'confirmed') return existing;
+    const now = new Date().toISOString();
+    const category: MemoryCategory = insight.category === 'learning' ? 'knowledge' : 'interest';
+    const record: MemoryRecord = {
+      id: proposalId,
+      category,
+      content,
+      status: 'inferred',
+      source: 'automatic',
+      confidence: Math.min(0.9, (existing?.confidence ?? 0.35) + (existing ? 0.1 : 0)),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };

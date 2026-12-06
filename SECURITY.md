@@ -21,6 +21,7 @@ Please do not include real API keys, private profile data, or confidential webpa
 - Saved intelligence and workspace source links are restricted to HTTP(S) at the storage boundary.
 - Complete local memory deletion must remove profile, records, insights, vector index, and analysis cache.
 - Sync encryption and decryption happen only on the client; the server never receives the pairing secret or plaintext memory.
+- Quiet-memory capture is opt-in, remains local, excludes conversation domains by default, and never promotes an inferred topic to confirmed profile context without user approval.
 - Pairing links are credentials and must never appear in logs, analytics, issue templates, referrers, or model prompts.
 - Remote vault writes require compare-and-swap revisions; a conflict must merge rather than silently overwrite another device.
 

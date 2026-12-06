@@ -15,6 +15,7 @@ export interface AppSettings {
   assistantEnabled: boolean;
   agentEnabled: boolean;
   autoAnalyze: boolean;
+  automaticMemoryEnabled: boolean;
   passiveHighlights: boolean;
   desktopBridgeEnabled: boolean;
   recapNotificationsEnabled: boolean;
@@ -92,6 +93,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   assistantEnabled: true,
   agentEnabled: true,
   autoAnalyze: false,
+  automaticMemoryEnabled: false,
   passiveHighlights: true,
   desktopBridgeEnabled: false,
   recapNotificationsEnabled: false,
@@ -167,6 +169,7 @@ export function normalizeSettings(stored: unknown): AppSettings {
     assistantEnabled: typeof candidate.assistantEnabled === 'boolean' ? candidate.assistantEnabled : DEFAULT_SETTINGS.assistantEnabled,
     agentEnabled: typeof candidate.agentEnabled === 'boolean' ? candidate.agentEnabled : DEFAULT_SETTINGS.agentEnabled,
     autoAnalyze: typeof candidate.autoAnalyze === 'boolean' ? candidate.autoAnalyze : DEFAULT_SETTINGS.autoAnalyze,
+    automaticMemoryEnabled: typeof candidate.automaticMemoryEnabled === 'boolean' ? candidate.automaticMemoryEnabled : DEFAULT_SETTINGS.automaticMemoryEnabled,
     passiveHighlights: typeof candidate.passiveHighlights === 'boolean' ? candidate.passiveHighlights : DEFAULT_SETTINGS.passiveHighlights,
     desktopBridgeEnabled: typeof candidate.desktopBridgeEnabled === 'boolean' ? candidate.desktopBridgeEnabled : DEFAULT_SETTINGS.desktopBridgeEnabled,
     recapNotificationsEnabled: typeof candidate.recapNotificationsEnabled === 'boolean' ? candidate.recapNotificationsEnabled : DEFAULT_SETTINGS.recapNotificationsEnabled,
