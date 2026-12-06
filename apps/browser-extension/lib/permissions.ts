@@ -76,10 +76,11 @@ export function browserAwarenessSettings(settings: AppSettings): AppSettings {
 }
 
 export async function hasBrowserAwarenessAccess(settings: AppSettings): Promise<boolean> {
-  if (!settings.assistantEnabled || !settings.autoAnalyze || settings.siteAccess.mode !== 'allow-all') {
+  if (!settings.assistantEnabled || !settings.autoAnalyze || settings.siteAccess.mode === 'manual') {
     return false;
   }
-  return chrome.permissions.contains({ origins: ALL_WEB_ORIGINS });
+  const { matches } = passiveAccessPatterns(settings.siteAccess);
+  return hasAllOrigins(matches);
 }
 
 export async function revokeAllOptionalOrigins(): Promise<boolean> {
