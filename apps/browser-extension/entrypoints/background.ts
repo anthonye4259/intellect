@@ -114,6 +114,7 @@ async function captureAutomaticMemory(
   const noteSections = [
     `Summary\n${insight.summary}`,
     `Why it matters\n${insight.whyItMatters}`,
+    insight.suggestedAction ? `Action points\n• ${insight.suggestedAction}` : '',
     `Possible help or risk\n${insight.potentialEffect ?? 'No clear help or risk identified yet.'}`,
     insight.affectedAreas?.length ? `Relevant areas\n${insight.affectedAreas.join(', ')}` : '',
     insight.sourceQuote ? `Source passage\n“${insight.sourceQuote}”` : '',

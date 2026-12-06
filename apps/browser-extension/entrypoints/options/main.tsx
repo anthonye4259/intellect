@@ -120,7 +120,7 @@ function workspaceItemFromInsight(insight: SavedInsight, kind: WorkspaceItem['ki
   };
 }
 
-const NOTE_SECTION_LABELS = ['Summary', 'What stood out', 'Action points', 'You may have missed', 'Sources', 'Why it matters', 'Possible help or risk', 'Relevant areas', 'Source passage'] as const;
+const NOTE_SECTION_LABELS = ['Summary', 'What stood out', 'Action points', 'You may have missed', 'Sources', 'Why it matters', 'Possible help or risk', 'Relevant areas', 'Source passage', 'People worth knowing'] as const;
 type NoteSection = { label: string; body: string };
 
 function parseNoteSections(content: string): NoteSection[] | undefined {
