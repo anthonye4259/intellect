@@ -445,7 +445,8 @@ function groundedModelInsights(
       quote.length < 8 ||
       !source.includes(quote) ||
       name.length < 2 ||
-      (!source.includes(name) && !explicitPersonFields.some((field) => field.includes(name)))
+      (!source.includes(name) && !explicitPersonFields.some((field) => field.includes(name))) ||
+      ((suggestion.action === 'message' || suggestion.action === 'connect') && !suggestion.message)
     ) return [];
     return [{
       id: createId(`contact-${index + 1}`),
@@ -501,6 +502,7 @@ Requirements:
 - For every contact suggestion, use an exact person name from the passage text or its explicit author/heading metadata, cite an exact contiguous sourceQuote from that same passage, and recommend only one of message, connect, or follow.
 - If the supplied passage has an authorUrl or permalink, you may include that exact URL as profileUrl; otherwise omit profileUrl. Never invent or transform a URL.
 - A message must be a short, respectful, copy-ready note that uses only facts supported by the page and the user's confirmed profile. Never claim familiarity, prior contact, or an endorsement that is not stated. It is a draft for the user to review, not an automatic send.
+- Always include a copy-ready message for message or connect recommendations; a follow recommendation may omit the message.
 - Prefer the author, profile owner, researcher, founder, or explicitly named subject over generic people. Return an empty contactSuggestions array when no person is clearly identified or the page does not support a useful reason to reach out.
 - Explain the personal connection without exposing unrelated profile details.
 - State the plausible effect on this user separately from why it was noticed. Use cautious language for uncertain effects.

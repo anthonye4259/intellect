@@ -149,10 +149,10 @@ describe('intelligence engine grounding', () => {
               passageId: 'profile-1',
             },
             {
-              name: 'Jordan Lee',
+              name: 'Alex Rivera',
               action: 'connect',
               reason: 'This person would be useful to meet.',
-              sourceQuote: 'Jordan Lee leads logistics research',
+              sourceQuote: 'Alex Rivera is the founder of SignalWorks',
               passageId: 'profile-1',
             },
           ],

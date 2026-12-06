@@ -10,6 +10,7 @@ import type {
   PageChatCitation,
   PageConversationTurn,
   PersonalizedInsight,
+  ContactSuggestion,
   SelectionExplanation,
 } from '@intellect/intelligence-engine';
 import type { AgentActionProposal } from '@intellect/action-engine';
@@ -392,6 +393,16 @@ function contextFingerprint(context: ExtractedPageContext): string {
   return context.passages.map((passage) => `${passage.id}:${passage.text.slice(0, 80)}`).join('|');
 }
 
+function stableContactId(suggestion: ContactSuggestion): string {
+  const value = `${location.href}|${suggestion.passageId}|${suggestion.name}|${suggestion.action}`;
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `workspace-contact-${(hash >>> 0).toString(36)}`;
+}
+
 function createSavedInsight(insight: PersonalizedInsight): SavedInsight {
   return {
     id: insight.id,
@@ -427,6 +438,30 @@ function createWorkspaceItem(insight: PersonalizedInsight, kind: WorkspaceItemKi
     sourceTitle: document.title,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
+  };
+}
+
+function createContactWorkspaceItem(suggestion: ContactSuggestion): WorkspaceItem {
+  const role = [suggestion.role, suggestion.organization].filter(Boolean).join(' · ');
+  const content = [
+    role,
+    `Recommended action: ${suggestion.action}`,
+    suggestion.reason,
+    suggestion.message ? `Suggested note: ${suggestion.message}` : '',
+    `Evidence: “${suggestion.sourceQuote}”`,
+  ].filter(Boolean).join('\n\n');
+  const now = new Date().toISOString();
+  return {
+    id: stableContactId(suggestion),
+    kind: 'note',
+    title: `${suggestion.action === 'follow' ? 'Follow' : suggestion.action === 'connect' ? 'Connect with' : 'Message'} ${suggestion.name}`.slice(0, 240),
+    content: content.slice(0, 4_000),
+    capture: 'manual',
+    status: 'open',
+    sourceUrl: location.href,
+    sourceTitle: document.title,
+    createdAt: now,
+    updatedAt: now,
   };
 }
 
@@ -952,6 +987,23 @@ export default defineContentScript({
           if (copied) window.setTimeout(() => { button.textContent = original; }, 1600);
         });
       });
+      body.querySelectorAll<HTMLButtonElement>('[data-contact-note]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const suggestion = result.contactSuggestions?.find((item) => item.id === button.dataset.contactNote);
+          if (!suggestion) return;
+          button.disabled = true;
+          const response = await sendRuntimeMessage({
+            type: 'ADD_WORKSPACE_ITEM',
+            item: createContactWorkspaceItem(suggestion),
+          });
+          if (response.ok) {
+            button.textContent = 'Saved';
+          } else {
+            button.disabled = false;
+            button.textContent = 'Try again';
+          }
+        });
+      });
       body.querySelectorAll<HTMLButtonElement>('[data-workspace-kind]').forEach((button) => {
         button.addEventListener('click', async () => {
           const insight = result.insights.find((item) => item.id === button.dataset.workspaceId);
@@ -1066,7 +1118,7 @@ export default defineContentScript({
             ${(suggestion.role || suggestion.organization) ? `<p class="ia-contact-role">${escapeHtml([suggestion.role, suggestion.organization].filter(Boolean).join(' · '))}</p>` : ''}
             <p class="ia-contact-reason">${escapeHtml(suggestion.reason)}</p>
             ${suggestion.message ? `<div class="ia-contact-message"><span class="ia-contact-message-label">What to say</span>${escapeHtml(suggestion.message)}</div>` : ''}
-            <div class="ia-row"><button class="ia-button ghost" data-contact-source="${escapeHtml(suggestion.passageId)}" data-contact-quote="${escapeHtml(suggestion.sourceQuote)}">View evidence</button>${safeExternalUrl(suggestion.profileUrl) ? `<a class="ia-button secondary ia-contact-link" href="${escapeHtml(safeExternalUrl(suggestion.profileUrl) ?? '')}" target="_blank" rel="noreferrer">Open profile</a>` : ''}${suggestion.message ? `<button class="ia-button secondary" data-contact-copy="${escapeHtml(suggestion.id)}">Copy message</button>` : ''}</div>
+            <div class="ia-row"><button class="ia-button ghost" data-contact-source="${escapeHtml(suggestion.passageId)}" data-contact-quote="${escapeHtml(suggestion.sourceQuote)}">View evidence</button>${safeExternalUrl(suggestion.profileUrl) ? `<a class="ia-button secondary ia-contact-link" href="${escapeHtml(safeExternalUrl(suggestion.profileUrl) ?? '')}" target="_blank" rel="noreferrer">Open profile</a>` : ''}${suggestion.message ? `<button class="ia-button secondary" data-contact-copy="${escapeHtml(suggestion.id)}">Copy message</button>` : ''}<button class="ia-button ghost" data-contact-note="${escapeHtml(suggestion.id)}">Save note</button></div>
           </article>`).join('')}</section>`
         : '';
       body.innerHTML = `
