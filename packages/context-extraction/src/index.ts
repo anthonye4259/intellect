@@ -426,6 +426,52 @@ function nearestHeading(element: Element): string | undefined {
   return text || undefined;
 }
 
+function socialProfileIdentity(document: Document, url: string): { author?: string; authorUrl?: string } {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return {};
+  }
+  const host = parsed.hostname.toLowerCase();
+  const path = parsed.pathname.replace(/\/+$/, '');
+  const isProfile = (
+    (host === 'linkedin.com' || host.endsWith('.linkedin.com')) && /^\/(?:in|company)\/[^/]+/i.test(path)
+  ) || (
+    (host === 'x.com' || host === 'twitter.com' || host.endsWith('.x.com') || host.endsWith('.twitter.com')) &&
+    /^\/[^/]+$/i.test(path) && !/^(?:home|explore|search|notifications|messages|i)$/i.test(path.slice(1))
+  ) || (
+    host === 'reddit.com' || host.endsWith('.reddit.com')
+  ) && /^\/user\/[^/]+/i.test(path) || (
+    host === 'instagram.com' || host.endsWith('.instagram.com')
+  ) && /^\/[^/]+$/i.test(path) && !/^(?:explore|accounts|direct|reels|about)$/i.test(path.slice(1)) || (
+    host === 'tiktok.com' || host.endsWith('.tiktok.com')
+  ) && /^\/@[^/]+/i.test(path) || (
+    host === 'threads.net' || host === 'threads.com' || host.endsWith('.threads.net') || host.endsWith('.threads.com')
+  ) && /^\/@[^/]+/i.test(path);
+  if (!isProfile) return {};
+
+  const selectors = host.includes('linkedin')
+    ? ['main h1', 'h1']
+    : host.includes('reddit')
+      ? ['main h1', 'h1']
+      : host.includes('instagram')
+        ? ['header h1', 'header h2', 'main h1', 'main h2', 'h1']
+        : ['[data-testid="UserName"]', 'main h1', 'h1'];
+  let author = '';
+  for (const selector of selectors) {
+    const candidate = document.querySelector<HTMLElement>(selector);
+    const value = normalizeText(candidate?.innerText || candidate?.textContent);
+    if (value.length >= 2) {
+      // X's profile heading often includes the handle; the display name is
+      // the explicit person identity we want to carry into grounding.
+      author = value.split(/\s+@/)[0]?.trim() ?? value;
+      if (author.length >= 2) break;
+    }
+  }
+  return author ? { author, authorUrl: parsed.toString() } : {};
+}
+
 export function extractPageContext(
   document: Document,
   url: string,
@@ -473,7 +519,7 @@ export function extractPageContext(
     'meta[name="author"]',
     'meta[property="article:author"]',
     'meta[name="byl"]',
-  ) || normalizeText(authorElement?.innerText || authorElement?.textContent);
+  ) || normalizeText(authorElement?.innerText || authorElement?.textContent) || socialProfileIdentity(document, url).author;
   let pageAuthorUrl = '';
   try {
     pageAuthorUrl = authorElement?.getAttribute('href')
@@ -482,6 +528,7 @@ export function extractPageContext(
   } catch {
     pageAuthorUrl = '';
   }
+  if (!pageAuthorUrl) pageAuthorUrl = socialProfileIdentity(document, url).authorUrl ?? '';
   return {
     url,
     title: normalizeText(document.title || document.querySelector('h1')?.textContent),

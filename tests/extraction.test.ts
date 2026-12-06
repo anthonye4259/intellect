@@ -41,6 +41,21 @@ describe('page extraction', () => {
     expect(result.authorUrl).toBe('https://research.example/authors/alex-rivera');
   });
 
+  it('carries an explicit LinkedIn profile heading into page identity', () => {
+    document.documentElement.innerHTML = `
+      <head><title>Alex Rivera | LinkedIn</title></head>
+      <body>
+        <main>
+          <h1>Alex Rivera</h1>
+          <p>Researcher building practical warehouse robotics systems for logistics teams.</p>
+        </main>
+      </body>`;
+
+    const result = extractPageContext(document, 'https://www.linkedin.com/in/alex-rivera/');
+    expect(result.author).toBe('Alex Rivera');
+    expect(result.authorUrl).toBe('https://www.linkedin.com/in/alex-rivera/');
+  });
+
   it('extracts visible PDF text layers as page passages', () => {
     document.documentElement.innerHTML = `
       <head><title>Robotics Research</title></head>
