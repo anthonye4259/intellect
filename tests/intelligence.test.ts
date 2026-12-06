@@ -144,6 +144,7 @@ describe('intelligence engine grounding', () => {
               action: 'message',
               reason: 'Alex is explicitly identified as a founder working on warehouse automation, which overlaps with your current project.',
               message: 'Hi Alex — I saw that SignalWorks builds tools for logistics operators. I am working on a related warehouse automation project and would value one perspective on what operators need most.',
+              profileUrl: 'https://www.linkedin.com/in/alex-rivera',
               sourceQuote: 'Alex Rivera is the founder of SignalWorks',
               passageId: 'profile-1',
             },
@@ -164,6 +165,7 @@ describe('intelligence engine grounding', () => {
     expect(result.contactSuggestions[0]?.name).toBe('Alex Rivera');
     expect(result.contactSuggestions[0]?.action).toBe('message');
     expect(result.contactSuggestions[0]?.message).toContain('Hi Alex');
+    expect(result.contactSuggestions[0]?.profileUrl).toBe('https://www.linkedin.com/in/alex-rivera');
     expect(result.contactSuggestions[0]?.sourceQuote).toContain('Alex Rivera');
   });
 

@@ -233,6 +233,7 @@ const CSS = `
   .ia-contact-message { margin: 8px 0 0; border-left: 2px solid #b8d8ff; padding: 7px 9px; color: var(--ia-ink); background: var(--ia-bg); border-radius: 0 8px 8px 0; font-size: 11px; line-height: 1.45; }
   .ia-contact-message-label { display: block; margin-bottom: 3px; color: var(--ia-muted); font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
   .ia-contact-item .ia-row { margin-top: 8px; }
+  .ia-contact-link { display: inline-block; text-decoration: none; }
   .ia-agent, .ia-divider { border-color: var(--ia-soft-line); background: transparent; }
   .ia-agent-item { border-color: var(--ia-line); background: var(--ia-bg); }
   .ia-agent-item strong { color: var(--ia-ink); }
@@ -291,6 +292,16 @@ function compactText(value: string, maximum = 240): string {
   return normalized.length > maximum
     ? `${normalized.slice(0, maximum - 1).trimEnd()}…`
     : normalized;
+}
+
+function safeExternalUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function copyText(value: string): Promise<boolean> {
@@ -1055,7 +1066,7 @@ export default defineContentScript({
             ${(suggestion.role || suggestion.organization) ? `<p class="ia-contact-role">${escapeHtml([suggestion.role, suggestion.organization].filter(Boolean).join(' · '))}</p>` : ''}
             <p class="ia-contact-reason">${escapeHtml(suggestion.reason)}</p>
             ${suggestion.message ? `<div class="ia-contact-message"><span class="ia-contact-message-label">What to say</span>${escapeHtml(suggestion.message)}</div>` : ''}
-            <div class="ia-row"><button class="ia-button ghost" data-contact-source="${escapeHtml(suggestion.passageId)}" data-contact-quote="${escapeHtml(suggestion.sourceQuote)}">View evidence</button>${suggestion.message ? `<button class="ia-button secondary" data-contact-copy="${escapeHtml(suggestion.id)}">Copy message</button>` : ''}</div>
+            <div class="ia-row"><button class="ia-button ghost" data-contact-source="${escapeHtml(suggestion.passageId)}" data-contact-quote="${escapeHtml(suggestion.sourceQuote)}">View evidence</button>${safeExternalUrl(suggestion.profileUrl) ? `<a class="ia-button secondary ia-contact-link" href="${escapeHtml(safeExternalUrl(suggestion.profileUrl) ?? '')}" target="_blank" rel="noreferrer">Open profile</a>` : ''}${suggestion.message ? `<button class="ia-button secondary" data-contact-copy="${escapeHtml(suggestion.id)}">Copy message</button>` : ''}</div>
           </article>`).join('')}</section>`
         : '';
       body.innerHTML = `

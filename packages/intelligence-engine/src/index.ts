@@ -58,6 +58,7 @@ export interface ContactSuggestion {
   action: ContactRecommendationAction;
   reason: string;
   message?: string;
+  profileUrl?: string;
   sourceQuote: string;
   passageId: string;
 }
@@ -155,6 +156,7 @@ const modelAnalysisSchema = z.object({
     action: z.enum(['message', 'connect', 'follow']),
     reason: z.string().min(8).max(500),
     message: z.string().min(8).max(600).optional(),
+    profileUrl: z.string().url().max(1_000).optional(),
     sourceQuote: z.string().min(8).max(500),
     passageId: z.string(),
   })).max(3).default([]),
@@ -218,6 +220,7 @@ const MODEL_JSON_SCHEMA = {
           action: { type: 'string', enum: ['message', 'connect', 'follow'] },
           reason: { type: 'string' },
           message: { type: 'string' },
+          profileUrl: { type: 'string' },
           sourceQuote: { type: 'string' },
           passageId: { type: 'string' },
         },
@@ -378,9 +381,28 @@ function groundedModelInsights(
   raw: unknown,
   passages: ExtractedPassage[],
   maximum: number,
+  pageUrl: string,
 ): { summary: string; insights: PersonalizedInsight[]; contactSuggestions: ContactSuggestion[] } {
   const parsed = modelAnalysisSchema.parse(raw);
   const byId = new Map(passages.map((passage) => [passage.id, passage]));
+  const safeProfileUrls = new Set<string>();
+  try {
+    const currentUrl = new URL(pageUrl);
+    if (currentUrl.protocol === 'http:' || currentUrl.protocol === 'https:') safeProfileUrls.add(currentUrl.toString());
+  } catch {
+    // Ignore an invalid URL; page access validation happens before analysis.
+  }
+  for (const passage of passages) {
+    for (const candidate of [passage.authorUrl, passage.permalink]) {
+      if (!candidate) continue;
+      try {
+        const parsedUrl = new URL(candidate);
+        if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') safeProfileUrls.add(parsedUrl.toString());
+      } catch {
+        // Ignore malformed links from the page.
+      }
+    }
+  }
   const insights = parsed.insights.slice(0, maximum).flatMap((insight, index) => {
     const passage = byId.get(insight.passageId);
     if (!passage) return [];
@@ -433,6 +455,7 @@ function groundedModelInsights(
       action: suggestion.action,
       reason: suggestion.reason,
       ...(suggestion.message ? { message: suggestion.message } : {}),
+      ...(suggestion.profileUrl && safeProfileUrls.has(suggestion.profileUrl) ? { profileUrl: suggestion.profileUrl } : {}),
       sourceQuote: suggestion.sourceQuote,
       passageId: suggestion.passageId,
     } satisfies ContactSuggestion];
@@ -450,10 +473,11 @@ function promptForPage(
     title: context.title,
     description: context.description,
     pageType: context.pageType,
-    passages: passages.map(({ id, heading, author, permalink, publishedAt, kind, text }) => ({
+    passages: passages.map(({ id, heading, author, authorUrl, permalink, publishedAt, kind, text }) => ({
       id,
       heading,
       author,
+      authorUrl,
       permalink,
       publishedAt,
       kind,
@@ -475,6 +499,7 @@ Requirements:
 - Do not invent opportunities, facts, risks, people, or actions.
 - Return up to three "contactSuggestions" only when a clearly identified person is explicitly named in the supplied page text and is plausibly useful to this user. Never infer a person's identity from a face, image, avatar, or visual appearance.
 - For every contact suggestion, use an exact person name from the passage text or its explicit author/heading metadata, cite an exact contiguous sourceQuote from that same passage, and recommend only one of message, connect, or follow.
+- If the supplied passage has an authorUrl or permalink, you may include that exact URL as profileUrl; otherwise omit profileUrl. Never invent or transform a URL.
 - A message must be a short, respectful, copy-ready note that uses only facts supported by the page and the user's confirmed profile. Never claim familiarity, prior contact, or an endorsement that is not stated. It is a draft for the user to review, not an automatic send.
 - Prefer the author, profile owner, researcher, founder, or explicitly named subject over generic people. Return an empty contactSuggestions array when no person is clearly identified or the page does not support a useful reason to reach out.
 - Explain the personal connection without exposing unrelated profile details.
@@ -546,6 +571,7 @@ export async function analyzePage(
         parseModelJson<unknown>(modelResponse.text),
         sourcePassages,
         maxInsights,
+        context.url,
       );
       if (grounded.insights.length > 0 || grounded.contactSuggestions.length > 0) {
         summary = grounded.summary;

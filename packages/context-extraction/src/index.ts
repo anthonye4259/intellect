@@ -19,6 +19,7 @@ export interface ExtractedPassage {
   kind?: PassageKind;
   containerSelector?: string;
   author?: string;
+  authorUrl?: string;
   permalink?: string;
   publishedAt?: string;
 }
@@ -114,14 +115,14 @@ const SOCIAL_ADAPTERS: SocialAdapter[] = [
     hosts: /(^|\.)((twitter|x)\.com)$/i,
     containers: ['article[data-testid="tweet"]'],
     text: ['[data-testid="tweetText"]'],
-    author: ['[data-testid="User-Name"]'],
+    author: ['[data-testid="User-Name"]', '[data-testid="User-Name"] a[href]'],
     permalink: ['a[href*="/status/"]'],
   },
   {
     hosts: /(^|\.)linkedin\.com$/i,
     containers: ['.feed-shared-update-v2', '[data-urn*="activity"]', 'main article'],
     text: ['.update-components-text', '.feed-shared-inline-show-more-text', '[data-test-id="main-feed-activity-card"]'],
-    author: ['.update-components-actor__name', '.update-components-actor__title'],
+    author: ['.update-components-actor__name', '.update-components-actor__title', 'a[href*="/in/"]', 'a[href*="/company/"]'],
     permalink: ['a[href*="/feed/update/"]', 'a[href*="/posts/"]'],
   },
   {
@@ -301,7 +302,7 @@ function extractSocialPassages(
       (candidate, candidateIndex) => candidateIndex < index && candidate.contains(container),
     ));
   const passages: ExtractedPassage[] = [];
-  const seen = new Set<string>();
+    const seen = new Set<string>();
   let characters = 0;
 
   for (const container of containers) {
@@ -319,6 +320,13 @@ function extractSocialPassages(
     if (seen.has(fingerprint) || characters + text.length > maxCharacters) continue;
     seen.add(fingerprint);
     const author = firstAttribute(container, adapter.author, 'text');
+    const authorHref = firstAttribute(container, adapter.author, 'href');
+    let authorUrl = '';
+    try {
+      authorUrl = authorHref ? new URL(authorHref, url).toString() : '';
+    } catch {
+      authorUrl = '';
+    }
     const time = container.querySelector<HTMLTimeElement>('time[datetime]')?.dateTime ?? '';
     passages.push({
       id: `social-${stableHash(fingerprint)}`,
@@ -328,6 +336,7 @@ function extractSocialPassages(
       tagName: extracted.element.tagName.toLowerCase(),
       kind: /video|reel/i.test(permalink) ? 'video-caption' : 'social-post',
       ...(author ? { author } : {}),
+      ...(authorUrl ? { authorUrl } : {}),
       ...(permalink ? { permalink } : {}),
       ...(time ? { publishedAt: time } : {}),
       ...(author ? { heading: author } : {}),
