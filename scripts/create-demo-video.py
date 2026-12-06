@@ -72,10 +72,10 @@ def main() -> None:
 
     slides = [
         card_slide(
-            "A quieter way to read the web",
-            "See the signal.\nKeep your attention.",
-            "Intellect is a local-first Chrome layer for people\nwho read, research, build, and decide.",
-            "Open-source • private by default • no shared API key",
+            "The web is loud",
+            "Make your web\nmore personal.",
+            "Intellect quietly learns what matters to you\nand surfaces only the signal worth your attention.",
+            "Open-source Chrome extension • private by default",
         ),
         product_slide(
             ASSET_DIR / "01-highlight-a-signal.png",
@@ -85,9 +85,9 @@ def main() -> None:
         ),
         product_slide(
             ASSET_DIR / "02-awareness-over-a-feed.png",
-            "02 · Read quietly",
-            "One-time setup. Automatic awareness.",
-            "Busy pages stay quiet; useful context earns a highlight.",
+            "02 · Quiet the web",
+            "One-time setup. Personal awareness.",
+            "Busy pages stay quiet; useful context earns your attention.",
         ),
         product_slide(
             ASSET_DIR / "03-memory-under-your-control.png",
@@ -109,8 +109,8 @@ def main() -> None:
         ),
         card_slide(
             "Intellect",
-            "Read less noise.\nKeep more signal.",
-            "A simple Chrome extension for startup professionals,\nresearchers, scientists, and students.",
+            "Your web,\nmade personal.",
+            "A quieter reading layer for startup professionals,\nresearchers, scientists, and students.",
             "github.com/anthonye4259/intellect",
         ),
     ]
