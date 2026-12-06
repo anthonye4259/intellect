@@ -1,6 +1,6 @@
 {
   "name": "personal-intelligence-assistant",
-  "version": "0.9.1",
+  "version": "0.9.3",
   "private": true,
   "description": "A local-first AI productivity assistant for the web, desktop, and mobile.",
   "license": "Apache-2.0",
