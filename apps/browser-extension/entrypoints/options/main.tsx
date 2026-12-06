@@ -1054,7 +1054,7 @@ function App() {
                   </button>
                 ))}
               </div>
-              <p className="field-hint">Quiet keeps the page clean, Assist shows at most two subtle markers, and Focus can show up to four.</p>
+              <p className="field-hint">Quiet keeps the page clean, Assist shows one subtle signal, and Focus can highlight more supporting passages.</p>
               <Toggle checked={settings.recapNotificationsEnabled} onChange={(recapNotificationsEnabled) => setSettings((current) => ({ ...current, recapNotificationsEnabled }))} label="Local quiet recap" description="Optionally show a private count of saved signals and open next steps once a day or week." />
               {settings.recapNotificationsEnabled && <div className="segmented recap-cadence" aria-label="Recap cadence"><button className={settings.recapCadence === 'daily' ? 'active' : ''} onClick={() => setSettings((current) => ({ ...current, recapCadence: 'daily' }))}>Daily</button><button className={settings.recapCadence === 'weekly' ? 'active' : ''} onClick={() => setSettings((current) => ({ ...current, recapCadence: 'weekly' }))}>Weekly</button></div>}
               <div className="range-field"><label>Relevance threshold <strong>{settings.relevanceThreshold}</strong></label><input type="range" min="10" max="70" value={settings.relevanceThreshold} onChange={(event) => setSettings((current) => ({ ...current, relevanceThreshold: Number(event.target.value) }))} /><small>Higher means fewer interruptions and model calls.</small></div>
@@ -1094,7 +1094,7 @@ function App() {
               <div className="card-footer"><span>Chrome still blocks internal pages, the Web Store, and any host you exclude below.</span><Button disabled={privacyBusy !== undefined} onClick={() => void enableEveryTab()}>{privacyBusy === 'enable' ? 'Waiting for Chrome…' : 'Enable for every tab'}</Button></div>
             </Card>
             <Card>
-              <Toggle checked={settings.assistantEnabled} onChange={(assistantEnabled) => setSettings((current) => ({ ...current, assistantEnabled }))} label="Assistant enabled" description="Shows the unobtrusive launcher on webpages." />
+              <Toggle checked={settings.assistantEnabled} onChange={(assistantEnabled) => setSettings((current) => ({ ...current, assistantEnabled }))} label="Assistant enabled" description="Runs quietly on webpages; the launcher stays available when automatic mode is off." />
               <Toggle checked={settings.autoAnalyze} onChange={(autoAnalyze) => setSettings((current) => ({ ...current, autoAnalyze }))} label="Automatic passive analysis" description="Still respects the access policy below and filters locally first." />
               <Toggle checked={settings.passiveHighlights} onChange={(passiveHighlights) => setSettings((current) => ({ ...current, passiveHighlights }))} label="Inline highlights" description="Adds a subtle highlight to relevant source passages." />
               <Toggle checked={settings.siteAccess.redactSensitiveData} onChange={(redactSensitiveData) => setSettings((current) => ({ ...current, siteAccess: { ...current.siteAccess, redactSensitiveData } }))} label="Redact sensitive fields" description="Removes email, phone, payment, credential, and token patterns before model calls." />

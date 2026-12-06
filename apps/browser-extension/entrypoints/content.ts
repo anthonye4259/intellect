@@ -41,6 +41,17 @@ const CSS = `
   .ia-marker:hover { transform: translate(-50%, -50%) scale(1.14); }
   .ia-marker[data-urgency="now"] { background: #b84a3c; }
   .ia-marker[data-urgency="watch"] { background: #66736a; }
+  .ia-inline-signal {
+    position: fixed; pointer-events: auto; width: min(320px, calc(100vw - 28px));
+    border: 1px solid rgba(0, 113, 227, .18); border-left: 3px solid #0071e3;
+    border-radius: 12px; padding: 9px 11px; cursor: pointer; text-align: left;
+    color: #1d1d1f; background: rgba(255,255,255,.96); box-shadow: 0 8px 26px rgba(0,0,0,.16);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    font: 12px/1.35 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .ia-inline-signal:hover { box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+  .ia-inline-signal strong { display: block; margin-bottom: 2px; font-size: 11px; }
+  .ia-inline-signal span { display: block; color: #6e6e73; }
   .ia-panel {
     position: fixed; top: 14px; right: 14px; bottom: 14px; z-index: 2147483647;
     width: min(390px, calc(100vw - 28px)); border: 1px solid rgba(92,76,57,.16); border-radius: 22px;
@@ -148,6 +159,8 @@ const CSS = `
     .ia-chat-form textarea { color: #eee8e0; } .ia-chat-send { background: #eee7dd; color: #201d19; }
     .ia-chat-thread h2 { color: #f3eee7; } .ia-chat-source, .ia-chat-meta, .ia-chat-note { color: #a9a097; }
     .ia-chat-followups button { border-color: rgba(255,255,255,.1); color: #c9beb3; }
+    .ia-inline-signal { color: #f5f5f7; background: rgba(44,44,46,.96); border-color: rgba(41,151,255,.3); }
+    .ia-inline-signal span { color: #98989d; }
   }
   @media (prefers-reduced-motion: reduce) { .ia-panel, .ia-launcher { transition: none; } .ia-spinner { animation-duration: 1.5s; } }
 
@@ -239,6 +252,8 @@ const CSS = `
     .ia-button.secondary:hover { background: #48484a; }
     .ia-status.warning { color: #ffd18a; background: #49361e; }
     .ia-chat-bubble { color: var(--ia-ink); background: #3a3a3c; }
+    .ia-inline-signal { color: var(--ia-ink); background: rgba(44,44,46,.96); border-color: rgba(41,151,255,.35); }
+    .ia-inline-signal span { color: var(--ia-muted); }
   }
 `;
 
@@ -441,6 +456,8 @@ export default defineContentScript({
     let chatMessages: ChatMessage[] = [];
     let chatPending = false;
     let runtimeEnabled: boolean = settings.assistantEnabled;
+    const launcherVisibleByDefault = !settings.autoAnalyze;
+    launcher.style.display = launcherVisibleByDefault ? 'grid' : 'none';
 
     const setOpen = (open: boolean) => {
       if (open && !runtimeEnabled) return;
@@ -448,9 +465,9 @@ export default defineContentScript({
       panel.dataset.open = String(open);
       panel.setAttribute('aria-hidden', String(!open));
       panel.inert = !open;
-      launcher.style.display = open ? 'none' : 'grid';
+      launcher.style.display = open ? 'none' : (launcherVisibleByDefault ? 'grid' : 'none');
       if (open) shadow.querySelector<HTMLButtonElement>('.ia-close')?.focus();
-      else launcher.focus();
+      else if (launcherVisibleByDefault) launcher.focus();
     };
 
     const renderChatThread = () => {
@@ -503,8 +520,20 @@ export default defineContentScript({
         const visible = rect.bottom >= 0 && rect.top <= window.innerHeight && rect.right >= 0;
         button.hidden = !visible;
         if (!visible) continue;
-        button.style.left = `${Math.min(window.innerWidth - 12, Math.max(12, rect.right + 10))}px`;
-        button.style.top = `${Math.min(window.innerHeight - 12, Math.max(12, rect.top + 18))}px`;
+        if (button.classList.contains('ia-inline-signal')) {
+          const width = button.offsetWidth || Math.min(320, window.innerWidth - 28);
+          const height = button.offsetHeight || 64;
+          const left = Math.min(window.innerWidth - width - 12, Math.max(12, rect.left));
+          const below = rect.bottom + 10;
+          const top = below + height <= window.innerHeight
+            ? below
+            : Math.max(12, rect.top - height - 10);
+          button.style.left = `${left}px`;
+          button.style.top = `${top}px`;
+        } else {
+          button.style.left = `${Math.min(window.innerWidth - 12, Math.max(12, rect.right + 10))}px`;
+          button.style.top = `${Math.min(window.innerHeight - 12, Math.max(12, rect.top + 18))}px`;
+        }
       }
     };
 
@@ -586,7 +615,7 @@ export default defineContentScript({
     const setRuntimeEnabled = (enabled: boolean) => {
       runtimeEnabled = enabled;
       if (enabled) {
-        launcher.style.display = 'grid';
+        launcher.style.display = launcherVisibleByDefault ? 'grid' : 'none';
         return;
       }
       setOpen(false);
@@ -632,21 +661,22 @@ export default defineContentScript({
         const target = passage.containerSelector
           ? document.querySelector<HTMLElement>(passage.containerSelector) ?? element
           : element;
-        const marker = document.createElement('button');
-        marker.className = 'ia-marker';
-        marker.dataset.urgency = highlight.urgency;
-        marker.dataset.insightId = highlight.insightId;
-        marker.type = 'button';
-        marker.textContent = highlight.urgency === 'now' ? '!' : 'i';
-        marker.title = highlight.potentialEffect;
-        marker.setAttribute('aria-label', `Open insight: ${highlight.potentialEffect}`);
-        marker.addEventListener('click', () => {
-          setOpen(true);
-          body.querySelector<HTMLElement>(`[data-insight-id="${highlight.insightId}"]`)
-            ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        });
-        markerLayer.append(marker);
-        markerTargets.push({ button: marker, target, passageId: passage.id });
+        if (markerTargets.length === 0) {
+          const insight = result.insights.find((item) => item.id === highlight.insightId);
+          const marker = document.createElement('button');
+          marker.className = 'ia-inline-signal';
+          marker.dataset.insightId = highlight.insightId;
+          marker.type = 'button';
+          marker.innerHTML = `<strong>${escapeHtml(compactText(result.summary, 120))}</strong><span>${escapeHtml(compactText(insight?.explanation ?? highlight.reason, 180))}</span>`;
+          marker.setAttribute('aria-label', `Open Intellect insight: ${compactText(result.summary, 120)}`);
+          marker.addEventListener('click', () => {
+            setOpen(true);
+            body.querySelector<HTMLElement>(`[data-insight-id="${highlight.insightId}"]`)
+              ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          });
+          markerLayer.append(marker);
+          markerTargets.push({ button: marker, target, passageId: passage.id });
+        }
       }
 
       if (ranges.length > 0 && HighlightConstructor && cssRegistry) {
@@ -855,7 +885,7 @@ export default defineContentScript({
       renderChatThread();
       applyHighlights(result);
       shadow.querySelector('.ia-dot')?.remove();
-      if (!isOpen) launcher.insertAdjacentHTML('beforeend', '<span class="ia-dot" aria-hidden="true"></span>');
+      if (!settings.autoAnalyze && !isOpen) launcher.insertAdjacentHTML('beforeend', '<span class="ia-dot" aria-hidden="true"></span>');
     };
 
     const renderError = (message: string, code?: string) => {
