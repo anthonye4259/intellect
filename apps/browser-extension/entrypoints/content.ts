@@ -406,6 +406,12 @@ export default defineContentScript({
         text-decoration: underline 2px rgba(174, 109, 44, .58);
         text-underline-offset: 2px;
       }
+      ::highlight(intellect-citation) {
+        color: inherit;
+        background-color: rgba(0, 113, 227, .17);
+        text-decoration: underline 2px rgba(0, 113, 227, .72);
+        text-underline-offset: 3px;
+      }
     `;
     (document.head || document.documentElement).append(pageHighlightStyle);
 
@@ -424,6 +430,7 @@ export default defineContentScript({
     let feedTimer: number | undefined;
     let feedCooldownUntil = 0;
     let markerTargets: Array<{ button: HTMLButtonElement; target: HTMLElement; passageId: string }> = [];
+    let citationFlashTimer: number | undefined;
     let chatMessages: ChatMessage[] = [];
     let chatPending = false;
     let runtimeEnabled: boolean = settings.assistantEnabled;
@@ -447,7 +454,7 @@ export default defineContentScript({
       thread.setAttribute('aria-label', 'Conversation about this page');
       thread.innerHTML = `<h2>Conversation</h2>${chatMessages.map((message) => {
         const citations = message.citations?.map((citation) =>
-          `<button type="button" class="ia-chat-source" data-chat-source="${escapeHtml(citation.passageId)}" aria-label="Show cited source">“${escapeHtml(citation.quote)}”</button>`,
+          `<button type="button" class="ia-chat-source" data-chat-source="${escapeHtml(citation.passageId)}" data-chat-quote="${escapeHtml(citation.quote)}" aria-label="Show cited source">“${escapeHtml(citation.quote)}”</button>`,
         ).join('') ?? '';
         const followups = message.suggestedQuestions?.length
           ? `<div class="ia-chat-followups">${message.suggestedQuestions.map((question) =>
@@ -476,7 +483,7 @@ export default defineContentScript({
         });
       });
       thread.querySelectorAll<HTMLButtonElement>('[data-chat-source]').forEach((button) => {
-        button.addEventListener('click', () => focusPassage(button.dataset.chatSource ?? ''));
+        button.addEventListener('click', () => focusPassage(button.dataset.chatSource ?? '', button.dataset.chatQuote));
       });
       requestAnimationFrame(() => {
         body.scrollTop = body.scrollHeight;
@@ -494,16 +501,49 @@ export default defineContentScript({
       }
     };
 
-    const focusPassage = (passageId: string) => {
+    const focusPassage = (passageId: string, quote?: string) => {
       if (!passageId) return;
       const markerTarget = markerTargets.find((item) => item.passageId === passageId);
       let target = markerTarget?.target;
+      let range: Range | undefined;
       if (!target) {
         const passage = extractPageContext(document, location.href).passages.find((item) => item.id === passageId);
         target = passage ? document.querySelector<HTMLElement>(passage.selector) ?? undefined : undefined;
       }
       if (!target || target.closest('[data-intellect-root]')) return;
+      if (quote) range = rangeForQuote(target, quote);
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const cssRegistry = (globalThis.CSS as unknown as {
+        highlights?: { delete(name: string): boolean; set(name: string, highlight: unknown): void };
+      }).highlights;
+      const HighlightConstructor = (globalThis as typeof globalThis & {
+        Highlight?: new (...ranges: Range[]) => unknown;
+      }).Highlight;
+      if (citationFlashTimer) window.clearTimeout(citationFlashTimer);
+      document.querySelectorAll<HTMLElement>('[data-intellect-citation]').forEach((element) => {
+        delete element.dataset.intellectCitation;
+        element.style.removeProperty('background-image');
+        element.style.removeProperty('border-radius');
+      });
+      cssRegistry?.delete('intellect-citation');
+      if (range && HighlightConstructor && cssRegistry) {
+        cssRegistry.set('intellect-citation', new HighlightConstructor(range));
+        citationFlashTimer = window.setTimeout(() => cssRegistry.delete('intellect-citation'), 1800);
+      } else {
+        const hadPersistentFallback = target.dataset.intellectHighlight === 'true';
+        target.dataset.intellectCitation = 'true';
+        target.style.setProperty('background-image', 'linear-gradient(180deg, transparent 70%, rgba(0, 113, 227, .48) 70%)', 'important');
+        target.style.setProperty('border-radius', '3px', 'important');
+        citationFlashTimer = window.setTimeout(() => {
+          delete target?.dataset.intellectCitation;
+          if (hadPersistentFallback) {
+            target?.style.setProperty('background-image', 'linear-gradient(180deg, transparent 72%, rgba(221, 174, 105, .28) 72%)', 'important');
+          } else {
+            target?.style.removeProperty('background-image');
+            target?.style.removeProperty('border-radius');
+          }
+        }, 1800);
+      }
       if (markerTarget) {
         markerTarget.button.hidden = false;
         markerTarget.button.focus({ preventScroll: true });
@@ -512,7 +552,7 @@ export default defineContentScript({
 
     const focusSource = (insightId: string) => {
       const insight = analysis?.insights.find((item) => item.id === insightId);
-      if (insight) focusPassage(insight.passageId);
+      if (insight) focusPassage(insight.passageId, insight.sourceQuote);
     };
 
     const clearHighlights = () => {
@@ -520,8 +560,15 @@ export default defineContentScript({
         highlights?: { delete(name: string): boolean };
       }).highlights;
       cssRegistry?.delete('intellect-relevant');
+      cssRegistry?.delete('intellect-citation');
+      if (citationFlashTimer) window.clearTimeout(citationFlashTimer);
       document.querySelectorAll<HTMLElement>('[data-intellect-highlight]').forEach((element) => {
         delete element.dataset.intellectHighlight;
+        element.style.removeProperty('background-image');
+        element.style.removeProperty('border-radius');
+      });
+      document.querySelectorAll<HTMLElement>('[data-intellect-citation]').forEach((element) => {
+        delete element.dataset.intellectCitation;
         element.style.removeProperty('background-image');
         element.style.removeProperty('border-radius');
       });
