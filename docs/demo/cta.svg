@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#f7f7f8"/>
+  <rect x="566" y="148" width="148" height="148" rx="34" fill="#ffffff" stroke="#1c1c1e" stroke-width="4"/>
+  <text x="640" y="255" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="96" font-weight="700" fill="#1c1c1e">I</text>
+  <text x="640" y="390" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="52" font-weight="700" fill="#1c1c1e">See the signal.</text>
+  <text x="640" y="455" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="52" font-weight="700" fill="#1c1c1e">Keep the source.</text>
+  <text x="640" y="520" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="52" font-weight="700" fill="#1c1c1e">Move forward.</text>
+  <text x="640" y="620" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="22" fill="#6e6e73">Intellect · private, quiet intelligence for the web</text>
+</svg>

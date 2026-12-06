@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#f7f7f8"/>
+  <rect x="86" y="76" width="42" height="42" rx="10" fill="#ffffff" stroke="#1c1c1e" stroke-width="2"/>
+  <text x="107" y="108" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="28" font-weight="700" fill="#1c1c1e">I</text>
+  <text x="150" y="105" font-family="Helvetica Neue, Arial, sans-serif" font-size="22" font-weight="600" fill="#1c1c1e">Intellect</text>
+  <text x="86" y="318" font-family="Helvetica Neue, Arial, sans-serif" font-size="62" font-weight="700" fill="#1c1c1e">The web is noisy.</text>
+  <text x="86" y="395" font-family="Helvetica Neue, Arial, sans-serif" font-size="62" font-weight="700" fill="#1c1c1e">Intellect makes it personal.</text>
+  <rect x="88" y="474" width="10" height="10" rx="5" fill="#007aff"/>
+  <text x="116" y="486" font-family="Helvetica Neue, Arial, sans-serif" font-size="26" fill="#6e6e73">Quiet intelligence for the work that matters.</text>
+  <text x="86" y="650" font-family="Helvetica Neue, Arial, sans-serif" font-size="20" fill="#6e6e73">private browser workspace · local-first memory · grounded next steps</text>
+</svg>
