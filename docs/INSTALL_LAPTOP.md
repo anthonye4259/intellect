@@ -23,9 +23,9 @@ The extension works immediately with private local relevance, highlights, summar
 
 Use the [no-extension bookmarklet](https://anthonye4259.github.io/intellect/bookmarklet.html) for one-click analysis of the page you are currently reading. It is useful for occasional research, but browser security means it cannot monitor every tab or draw automatic in-page highlights. Those features require the extension to be installed once.
 
-## Optional conversation model
+## Connect a model for AI explanations
 
-The local path does not need an API key. Add a model only when you want page chat or deeper explanations:
+Local relevance and highlights work immediately. Connect a model before using page chat, jargon explanations, or deeper summaries:
 
 1. Open the Intellect popup and choose **Profile & settings**.
 2. Open **Intelligence** and choose **Gemini Free**, **OpenRouter Free**, **Ollama Private**, OpenAI, or Anthropic.

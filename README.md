@@ -79,7 +79,7 @@ Automatic analysis begins only after the user chooses **Enable automatic awarene
 
 ## Free and paid models
 
-No model is required for highlights, relevance, summaries, and guarded action plans. The deterministic local engine is always free and runs immediately. Page conversation needs a language model, but the maintainer does not need to fund it:
+Local relevance and source highlights run immediately without a key. Chat, jargon explanations, and deeper summaries require each user to connect a model; the maintainer does not carry a shared inference bill:
 
 - Ollama is free and local, but requires a separate model download and enough disk/RAM.
 - Gemini has a user-owned free tier, subject to Google's current limits and data-use terms.

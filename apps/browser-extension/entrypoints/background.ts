@@ -419,7 +419,11 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
   }
 
   const providerSettings = await getProviderSettings(settings.activeProvider);
-  const provider = providerSettings.enabled ? createModelProvider(providerSettings) : undefined;
+  const provider = providerSettings.enabled && (
+    providerSettings.id === 'ollama' || Boolean(providerSettings.apiKey?.trim())
+  )
+    ? createModelProvider(providerSettings)
+    : undefined;
 
   if (request.type === 'CHAT_WITH_PAGE') {
     if (!settings.assistantEnabled) {

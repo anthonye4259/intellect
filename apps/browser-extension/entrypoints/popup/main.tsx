@@ -15,7 +15,7 @@ import {
   syncPassiveContentRegistration,
 } from '../../lib/permissions';
 import { sendRuntimeMessage } from '../../lib/messages';
-import { ChromeStorageStore, getDailyUsage, getSettings, saveSettings, type AppSettings, type DailyUsage } from '../../lib/storage';
+import { ChromeStorageStore, getDailyUsage, getSettings, hasProviderKey, saveSettings, type AppSettings, type DailyUsage } from '../../lib/storage';
 import './style.css';
 
 const memory = new PersonalMemoryRepository(new ChromeStorageStore());
@@ -29,6 +29,7 @@ function App() {
   const [quickProfile, setQuickProfile] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [awarenessActive, setAwarenessActive] = useState(false);
+  const [modelConfigured, setModelConfigured] = useState(false);
   const [pendingMemoryCount, setPendingMemoryCount] = useState(0);
   const [openWorkspaceCount, setOpenWorkspaceCount] = useState(0);
   const [busyAction, setBusyAction] = useState<'toggle' | 'awareness' | 'analyze' | undefined>();
@@ -36,6 +37,11 @@ function App() {
   useEffect(() => {
     void Promise.all([getSettings(), memory.getProfile(), getDailyUsage(), memory.listRecords(), memory.listWorkspaceItems()]).then(([loadedSettings, profile, loadedUsage, records, workspaceItems]) => {
       setSettings(loadedSettings);
+      void hasProviderKey(loadedSettings.activeProvider).then((hasKey) => {
+        setModelConfigured(loadedSettings.activeProvider === 'ollama'
+          ? loadedSettings.providerSettings.ollama.enabled
+          : loadedSettings.providerSettings[loadedSettings.activeProvider].enabled && hasKey);
+      });
       setProfileReady(hasProfileContext(profile));
       setUsage(loadedUsage);
       setPendingMemoryCount(records.filter((record) => record.status === 'inferred').length);
@@ -68,6 +74,11 @@ function App() {
 
   const turnOnAwareness = async () => {
     if (!settings || busyAction) return;
+    if (!modelConfigured) {
+      setStatus('Connect an AI model before enabling automatic awareness.');
+      openIntelligenceSettings();
+      return;
+    }
     setBusyAction('awareness');
     try {
       setStatus('Waiting for Chrome’s one-time site approval…');
@@ -130,11 +141,16 @@ function App() {
     }
     setSavingProfile(true);
     try {
-      const requestedSettings = browserAwarenessSettings(currentSettings);
-      const permissionGranted = await requestRequiredOrigins(requestedSettings);
       const current = await memory.getProfile();
       await memory.saveProfile(parseNaturalLanguageProfile(text, { ...current, onboardingText: text }));
       setProfileReady(true);
+      if (!modelConfigured) {
+        setStatus('Profile saved. Connect an AI model before automatic awareness can start.');
+        openIntelligenceSettings();
+        return;
+      }
+      const requestedSettings = browserAwarenessSettings(currentSettings);
+      const permissionGranted = await requestRequiredOrigins(requestedSettings);
       if (permissionGranted) {
         const next = await enableBrowserAwareness(currentSettings);
         if (next) {
@@ -157,11 +173,12 @@ function App() {
   return (
     <main>
       <header><div className="brand"><LogoMark size={31} /><div><strong>Intellect</strong><span>AI productivity</span></div></div><button className={`power ${settings.assistantEnabled ? 'on' : ''}`} disabled={busyAction !== undefined} onClick={toggleEnabled} aria-label={settings.assistantEnabled ? 'Pause assistant' : 'Enable assistant'}><span /></button></header>
-      <section className="hero"><p className="eyebrow">{settings.providerSettings[settings.activeProvider].enabled ? settings.activeProvider : 'Instant local'}</p><h1>{profileReady ? 'Find the signal.' : 'What matters to you?'}</h1><p role="status" aria-live="polite">{profileReady ? status : 'One sentence is enough. It stays in this browser and you can edit it anytime.'}</p></section>
-      {profileReady ? awarenessActive ? <div className="awareness-card"><div><span className="live-dot" /><p><strong>Browser awareness active</strong><small>New pages and changing feeds are analyzed automatically.</small></p></div><button className="secondary" disabled={busyAction !== undefined} onClick={() => void analyze()}>{busyAction === 'analyze' ? 'Analyzing…' : 'Analyze this tab now'}</button></div> : <div className="awareness-start"><button className="primary" disabled={busyAction !== undefined} onClick={() => void turnOnAwareness()}>{busyAction === 'awareness' ? 'Waiting for Chrome…' : 'Enable automatic awareness'} <span>{busyAction === 'awareness' ? '' : 'One-time approval'}</span></button><button className="details-link" disabled={busyAction !== undefined} onClick={() => void analyze()}>Analyze only this tab</button></div> : <div className="quick-start"><textarea autoFocus rows={3} value={quickProfile} onChange={(event) => setQuickProfile(event.target.value)} placeholder="I care about learning, useful ideas, and the projects I’m working on." /><p className="permission-note">Next, Chrome asks once for access to ordinary websites so Intellect can work automatically in every tab.</p><button className="primary" disabled={savingProfile || busyAction !== undefined} onClick={quickStart}>{savingProfile ? 'Starting…' : 'Save & enable awareness'} <span>→</span></button><button className="details-link" disabled={savingProfile || busyAction !== undefined} onClick={() => chrome.runtime.openOptionsPage()}>Use detailed setup instead</button></div>}
+      <section className="hero"><p className="eyebrow">{modelConfigured ? settings.activeProvider : profileReady ? 'Model setup needed' : 'Instant local'}</p><h1>{profileReady ? 'Find the signal.' : 'What matters to you?'}</h1><p role="status" aria-live="polite">{profileReady ? status : 'One sentence is enough. It stays in this browser and you can edit it anytime.'}</p></section>
+      {profileReady && !modelConfigured && <div className="awareness-card"><div><span className="live-dot" /><p><strong>Connect your AI model</strong><small>Cloud providers need your API key. Ollama works locally without one.</small></p></div><button className="secondary" onClick={openIntelligenceSettings}>Open model setup</button></div>}
+      {profileReady ? awarenessActive ? <div className="awareness-card"><div><span className="live-dot" /><p><strong>Browser awareness active</strong><small>New pages and changing feeds are analyzed automatically.</small></p></div><button className="secondary" disabled={busyAction !== undefined} onClick={() => void analyze()}>{busyAction === 'analyze' ? 'Analyzing…' : 'Analyze this tab now'}</button></div> : <div className="awareness-start"><button className="primary" disabled={busyAction !== undefined || !modelConfigured} onClick={() => void turnOnAwareness()}>{busyAction === 'awareness' ? 'Waiting for Chrome…' : modelConfigured ? 'Enable automatic awareness' : 'Connect a model first'} <span>{busyAction === 'awareness' || !modelConfigured ? '' : 'One-time approval'}</span></button><button className="details-link" disabled={busyAction !== undefined} onClick={() => void analyze()}>Analyze only this tab</button></div> : <div className="quick-start"><textarea autoFocus rows={3} value={quickProfile} onChange={(event) => setQuickProfile(event.target.value)} placeholder="I care about learning, useful ideas, and the projects I’m working on." /><p className="permission-note">Connect an AI model first so automatic awareness can explain and remember what matters. Chrome will ask once for ordinary website access afterward.</p><button className="primary" disabled={savingProfile || busyAction !== undefined} onClick={quickStart}>{savingProfile ? 'Starting…' : 'Save profile & connect model'} <span>→</span></button><button className="details-link" disabled={savingProfile || busyAction !== undefined} onClick={() => chrome.runtime.openOptionsPage()}>Use detailed setup instead</button></div>}
       {profileReady && pendingMemoryCount > 0 && <div className="memory-card"><div><span className="memory-dot">⌁</span><p><strong>{pendingMemoryCount} memory {pendingMemoryCount === 1 ? 'proposal' : 'proposals'} to review</strong><small>Nothing becomes confirmed until you approve it.</small></p></div><button className="secondary" onClick={reviewMemory}>Review memory</button></div>}
       {profileReady && openWorkspaceCount > 0 && <div className="next-steps-card"><div><span className="next-steps-dot">→</span><p><strong>{openWorkspaceCount} open {openWorkspaceCount === 1 ? 'next step' : 'next steps'}</strong><small>Local notes and tasks waiting for you.</small></p></div><button className="secondary" onClick={reviewNextSteps}>Open inbox</button></div>}
-      <div className="facts"><div><span className="dot" /><p><strong>{awarenessActive ? `${settings.attentionMode[0]?.toUpperCase()}${settings.attentionMode.slice(1)} awareness` : 'Manual until approved'}</strong><small>{awarenessActive ? 'All ordinary web tabs · blocked sites excluded' : 'Chrome requires one site-access approval'}</small></p></div><div><span>◇</span><p><strong>{settings.providerSettings[settings.activeProvider].enabled ? settings.providerSettings[settings.activeProvider].model : 'Private local analysis'}</strong><small>{usage?.calls ?? 0} cloud calls today</small></p></div></div>
+      <div className="facts"><div><span className="dot" /><p><strong>{awarenessActive ? `${settings.attentionMode[0]?.toUpperCase()}${settings.attentionMode.slice(1)} awareness` : 'Manual until approved'}</strong><small>{awarenessActive ? 'All ordinary web tabs · blocked sites excluded' : modelConfigured ? 'Chrome requires one site-access approval' : 'Connect a model before automatic awareness'}</small></p></div><div><span>◇</span><p><strong>{settings.providerSettings[settings.activeProvider].enabled ? settings.providerSettings[settings.activeProvider].model : 'Private local analysis'}</strong><small>{usage?.calls ?? 0} cloud calls today</small></p></div></div>
       <footer><div className="footer-actions"><button onClick={() => chrome.runtime.openOptionsPage()}>Profile & settings</button><button onClick={openIntelligenceSettings}>Model & API key</button><button onClick={() => void chrome.tabs.create({ url: INSTALL_GUIDE_URL })}>Install guide ↗</button></div><span>Memory stays local</span></footer>
     </main>
   );
