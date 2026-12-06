@@ -33,6 +33,8 @@ export interface ExtractedPageContext {
   language: string;
   headings: string[];
   passages: ExtractedPassage[];
+  author?: string;
+  authorUrl?: string;
   selectedText?: string;
   extractedAt: string;
 }
@@ -465,6 +467,21 @@ export function extractPageContext(
   if (socialPassages.length > 0) passages.push(...socialPassages);
 
   const selectedText = normalizeText(document.getSelection?.()?.toString());
+  const authorElement = document.querySelector<HTMLElement>('a[rel="author"], [itemprop="author"], [class*="byline"]');
+  const pageAuthor = meta(
+    document,
+    'meta[name="author"]',
+    'meta[property="article:author"]',
+    'meta[name="byl"]',
+  ) || normalizeText(authorElement?.innerText || authorElement?.textContent);
+  let pageAuthorUrl = '';
+  try {
+    pageAuthorUrl = authorElement?.getAttribute('href')
+      ? new URL(authorElement.getAttribute('href') ?? '', url).toString()
+      : '';
+  } catch {
+    pageAuthorUrl = '';
+  }
   return {
     url,
     title: normalizeText(document.title || document.querySelector('h1')?.textContent),
@@ -482,6 +499,8 @@ export function extractPageContext(
       .filter(Boolean)
       .slice(0, 30),
     passages,
+    ...(pageAuthor ? { author: pageAuthor } : {}),
+    ...(pageAuthorUrl ? { authorUrl: pageAuthorUrl } : {}),
     ...(selectedText ? { selectedText } : {}),
     extractedAt: new Date().toISOString(),
   };

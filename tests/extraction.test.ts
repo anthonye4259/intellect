@@ -23,6 +23,24 @@ describe('page extraction', () => {
     expect(result.passages.some((passage) => passage.text.includes('navigation sentence'))).toBe(false);
   });
 
+  it('keeps explicit article author metadata and its verified link', () => {
+    document.documentElement.innerHTML = `
+      <head>
+        <title>Warehouse automation research</title>
+        <meta name="author" content="Alex Rivera">
+      </head>
+      <body>
+        <main>
+          <a rel="author" href="/authors/alex-rivera">Alex Rivera</a>
+          <article><p>The study describes practical warehouse automation for logistics operators.</p></article>
+        </main>
+      </body>`;
+
+    const result = extractPageContext(document, 'https://research.example/warehouse-automation');
+    expect(result.author).toBe('Alex Rivera');
+    expect(result.authorUrl).toBe('https://research.example/authors/alex-rivera');
+  });
+
   it('extracts visible PDF text layers as page passages', () => {
     document.documentElement.innerHTML = `
       <head><title>Robotics Research</title></head>
@@ -55,6 +73,7 @@ describe('page extraction', () => {
     expect(first.passages).toHaveLength(1);
     expect(first.passages[0]?.kind).toBe('social-post');
     expect(first.passages[0]?.author).toContain('Riley Chen');
+    expect(first.passages[0]?.authorUrl).toBeUndefined();
     expect(first.passages[0]?.permalink).toBe('https://x.com/riley/status/123');
     expect(first.passages[0]?.id).toBe(second.passages[0]?.id);
     expect(first.passages[0]?.selector).toContain('div');

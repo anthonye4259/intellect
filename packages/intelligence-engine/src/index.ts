@@ -382,6 +382,8 @@ function groundedModelInsights(
   passages: ExtractedPassage[],
   maximum: number,
   pageUrl: string,
+  pageAuthor?: string,
+  pageAuthorUrl?: string,
 ): { summary: string; insights: PersonalizedInsight[]; contactSuggestions: ContactSuggestion[] } {
   const parsed = modelAnalysisSchema.parse(raw);
   const byId = new Map(passages.map((passage) => [passage.id, passage]));
@@ -392,15 +394,13 @@ function groundedModelInsights(
   } catch {
     // Ignore an invalid URL; page access validation happens before analysis.
   }
-  for (const passage of passages) {
-    for (const candidate of [passage.authorUrl, passage.permalink]) {
-      if (!candidate) continue;
-      try {
-        const parsedUrl = new URL(candidate);
-        if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') safeProfileUrls.add(parsedUrl.toString());
-      } catch {
-        // Ignore malformed links from the page.
-      }
+  for (const candidate of [pageAuthorUrl, ...passages.flatMap((passage) => [passage.authorUrl, passage.permalink])]) {
+    if (!candidate) continue;
+    try {
+      const parsedUrl = new URL(candidate);
+      if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') safeProfileUrls.add(parsedUrl.toString());
+    } catch {
+      // Ignore malformed links from the page.
     }
   }
   const insights = parsed.insights.slice(0, maximum).flatMap((insight, index) => {
@@ -437,6 +437,7 @@ function groundedModelInsights(
     const explicitPersonFields = [passage.author, passage.heading]
       .filter(Boolean)
       .map((value) => normalizeForGrounding(value ?? ''));
+    if (pageAuthor) explicitPersonFields.push(normalizeForGrounding(pageAuthor));
     // A recommendation must be anchored to the page twice: the exact quote
     // must exist and the named person must appear in the passage or its
     // explicit author/heading metadata. This supports social posts where the
@@ -474,6 +475,8 @@ function promptForPage(
     title: context.title,
     description: context.description,
     pageType: context.pageType,
+    author: context.author,
+    authorUrl: context.authorUrl,
     passages: passages.map(({ id, heading, author, authorUrl, permalink, publishedAt, kind, text }) => ({
       id,
       heading,
@@ -574,6 +577,8 @@ export async function analyzePage(
         sourcePassages,
         maxInsights,
         context.url,
+        context.author,
+        context.authorUrl,
       );
       if (grounded.insights.length > 0 || grounded.contactSuggestions.length > 0) {
         summary = grounded.summary;
