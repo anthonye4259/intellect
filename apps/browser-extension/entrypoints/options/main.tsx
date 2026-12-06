@@ -120,6 +120,39 @@ function workspaceItemFromInsight(insight: SavedInsight, kind: WorkspaceItem['ki
   };
 }
 
+const NOTE_SECTION_LABELS = ['Summary', 'Why it matters', 'Possible help or risk', 'Relevant areas', 'Source passage'] as const;
+type NoteSection = { label: string; body: string };
+
+function parseNoteSections(content: string): NoteSection[] | undefined {
+  const blocks = content.split(/\n{2,}/).map((block) => block.trim()).filter(Boolean);
+  const sections: NoteSection[] = [];
+  for (const [index, block] of blocks.entries()) {
+    const lines = block.split('\n');
+    const firstLine = lines.shift()?.trim() ?? '';
+    const match = new RegExp(`^(${NOTE_SECTION_LABELS.join('|')})(?::\\s*(.*))?$`, 'i').exec(firstLine);
+    if (match) {
+      const body = [match[2]?.trim(), ...lines].filter(Boolean).join('\n').trim();
+      if (body) sections.push({ label: match[1] ?? firstLine, body });
+    } else if (index === 0 && blocks.length > 1) {
+      sections.push({ label: 'Summary', body: block });
+    }
+  }
+  return sections.length >= 2 ? sections : undefined;
+}
+
+function WorkspaceNoteBody({ item }: { item: WorkspaceItem }) {
+  const sections = parseNoteSections(item.content);
+  if (!sections) return <p>{item.content}</p>;
+  return <ul className="workspace-note-points">{sections.map((section) => <li key={section.label}><strong>{section.label}</strong><span>{section.body}</span></li>)}</ul>;
+}
+
+function formatWorkspaceItemForCopy(item: WorkspaceItem): string {
+  const sections = parseNoteSections(item.content);
+  const content = sections ? sections.map((section) => `• ${section.label}: ${section.body}`).join('\n') : item.content;
+  const source = item.sourceUrl ? `\n\nSource: ${item.sourceUrl}` : '';
+  return `${item.title}\n\n${content}${source}`;
+}
+
 function Toggle({ checked, onChange, label, description, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; description: string; disabled?: boolean }) {
   return (
     <label className="toggle-row">
@@ -668,8 +701,7 @@ function App() {
     if (workspaceBusyId) return;
     setWorkspaceBusyId(item.id);
     try {
-      const source = item.sourceUrl ? `\n\nSource: ${item.sourceUrl}` : '';
-      await navigator.clipboard.writeText(`${item.title}\n\n${item.content}${source}`);
+      await navigator.clipboard.writeText(formatWorkspaceItemForCopy(item));
       setNotice({ tone: 'success', text: 'Note copied to the clipboard.' });
     } catch (error) {
       setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not copy that note.' });
@@ -1174,7 +1206,7 @@ function App() {
             {workspaceItems.length === 0 ? <Card className="empty-memory"><span>□</span><h2>No next steps yet</h2><p>Capture one above, or analyze a page and save an insight as a Note or Task.</p></Card> : <>
               <div className="workspace-toolbar"><input aria-label="Search next steps" value={workspaceQuery} onChange={(event) => setWorkspaceQuery(event.target.value)} placeholder="Search notes and tasks" /><div className="segmented" aria-label="Next steps filter"><button className={workspaceView === 'open' ? 'active' : ''} onClick={() => setWorkspaceView('open')}>Open ({workspaceItems.filter((item) => item.status === 'open').length})</button><button className={workspaceView === 'all' ? 'active' : ''} onClick={() => setWorkspaceView('all')}>All ({workspaceItems.length})</button><button className={workspaceView === 'done' ? 'active' : ''} onClick={() => setWorkspaceView('done')}>Done ({workspaceItems.filter((item) => item.status === 'done').length})</button></div></div>
               {visibleWorkspaceItems.length === 0 ? <Card className="empty-memory compact-empty"><span>⌕</span><h2>No matching next steps</h2><p>Try a different search or switch the filter.</p></Card> : <div className="workspace-list">{visibleWorkspaceItems.map((item) => <Card className={`workspace-card ${item.status === 'done' ? 'workspace-done' : ''}`} key={item.id}>
-                {workspaceEditingId === item.id ? <div className="workspace-edit-form"><Field label="Title"><input value={workspaceEditTitle} onChange={(event) => setWorkspaceEditTitle(event.target.value)} maxLength={240} /></Field><Field label="Details"><textarea rows={4} value={workspaceEditContent} onChange={(event) => setWorkspaceEditContent(event.target.value)} maxLength={4000} /></Field><div className="workspace-actions"><Button disabled={workspaceEditSaving} onClick={() => void saveWorkspaceEdit(item)}>{workspaceEditSaving ? 'Saving…' : 'Save changes'}</Button><Button variant="quiet" onClick={cancelWorkspaceEdit}>Cancel</Button></div></div> : <><div className="workspace-card-body"><span className={`workspace-kind workspace-kind-${item.kind}`}>{item.capture === 'automatic' ? 'Auto note' : item.kind === 'task' ? 'Task' : 'Note'}</span><h3>{item.title}</h3><p>{item.content}</p>{item.sourceTitle && <span className="workspace-source">From {item.sourceTitle}</span>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}</div><div className="workspace-actions"><Button variant="quiet" disabled={workspaceBusyId === item.id} onClick={() => beginWorkspaceEdit(item)}>Edit</Button>{item.kind === 'note' && <Button variant="quiet" disabled={workspaceBusyId === item.id} onClick={() => void copyWorkspaceItem(item)}>Copy</Button>}{item.kind === 'task' && <Button variant={item.status === 'done' ? 'quiet' : 'secondary'} disabled={workspaceBusyId === item.id} onClick={() => void setWorkspaceStatus(item.id, item.status === 'done' ? 'open' : 'done')}>{item.status === 'done' ? 'Reopen' : 'Done'}</Button>}<Button variant="danger" disabled={workspaceBusyId === item.id} onClick={() => void deleteWorkspaceItem(item.id)}>Delete</Button></div></>}
+                {workspaceEditingId === item.id ? <div className="workspace-edit-form"><Field label="Title"><input value={workspaceEditTitle} onChange={(event) => setWorkspaceEditTitle(event.target.value)} maxLength={240} /></Field><Field label="Details"><textarea rows={4} value={workspaceEditContent} onChange={(event) => setWorkspaceEditContent(event.target.value)} maxLength={4000} /></Field><div className="workspace-actions"><Button disabled={workspaceEditSaving} onClick={() => void saveWorkspaceEdit(item)}>{workspaceEditSaving ? 'Saving…' : 'Save changes'}</Button><Button variant="quiet" onClick={cancelWorkspaceEdit}>Cancel</Button></div></div> : <><div className="workspace-card-body"><span className={`workspace-kind workspace-kind-${item.kind}`}>{item.capture === 'automatic' ? 'Auto note' : item.kind === 'task' ? 'Task' : 'Note'}</span><h3>{item.title}</h3>{item.kind === 'note' ? <WorkspaceNoteBody item={item} /> : <p>{item.content}</p>}{item.sourceTitle && <span className="workspace-source">From {item.sourceTitle}</span>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}</div><div className="workspace-actions"><Button variant="quiet" disabled={workspaceBusyId === item.id} onClick={() => beginWorkspaceEdit(item)}>Edit</Button>{item.kind === 'note' && <Button variant="quiet" disabled={workspaceBusyId === item.id} onClick={() => void copyWorkspaceItem(item)}>Copy</Button>}{item.kind === 'task' && <Button variant={item.status === 'done' ? 'quiet' : 'secondary'} disabled={workspaceBusyId === item.id} onClick={() => void setWorkspaceStatus(item.id, item.status === 'done' ? 'open' : 'done')}>{item.status === 'done' ? 'Reopen' : 'Done'}</Button>}<Button variant="danger" disabled={workspaceBusyId === item.id} onClick={() => void deleteWorkspaceItem(item.id)}>Delete</Button></div></>}
               </Card>)}</div>}
             </>}
           </section>
