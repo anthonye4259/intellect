@@ -120,7 +120,7 @@ function workspaceItemFromInsight(insight: SavedInsight, kind: WorkspaceItem['ki
   };
 }
 
-const NOTE_SECTION_LABELS = ['Summary', 'Why it matters', 'Possible help or risk', 'Relevant areas', 'Source passage'] as const;
+const NOTE_SECTION_LABELS = ['Summary', 'What stood out', 'Action points', 'You may have missed', 'Sources', 'Why it matters', 'Possible help or risk', 'Relevant areas', 'Source passage'] as const;
 type NoteSection = { label: string; body: string };
 
 function parseNoteSections(content: string): NoteSection[] | undefined {
@@ -449,6 +449,7 @@ function App() {
     const bounded = (value: number, minimum: number, maximum: number, fallback: number) => Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback;
     const next = {
       ...settings,
+      ...(settings.dailyDigestEnabled ? { automaticMemoryEnabled: true } : {}),
       relevanceThreshold: bounded(settings.relevanceThreshold, 10, 70, DEFAULT_SETTINGS.relevanceThreshold),
       maxModelCallsPerDay: bounded(settings.maxModelCallsPerDay, 1, 500, DEFAULT_SETTINGS.maxModelCallsPerDay),
       maxSourceCharacters: bounded(settings.maxSourceCharacters, 2_000, 50_000, DEFAULT_SETTINGS.maxSourceCharacters),
@@ -464,10 +465,10 @@ function App() {
     };
     try {
       const permissionGranted = await requestRequiredOrigins(next);
-      const recapPermissionGranted = next.recapNotificationsEnabled
+      const recapPermissionGranted = next.recapNotificationsEnabled || next.dailyDigestEnabled
         ? await chrome.permissions.request({ permissions: ['alarms', 'notifications'] })
         : true;
-      const settingsToSave = recapPermissionGranted ? next : { ...next, recapNotificationsEnabled: false };
+      const settingsToSave = recapPermissionGranted ? next : { ...next, recapNotificationsEnabled: false, dailyDigestEnabled: false };
       await saveSettings(settingsToSave);
       if (settings.activeProvider !== 'ollama') {
         if (apiKey.trim()) {
@@ -1201,6 +1202,7 @@ function App() {
               <p className="field-hint">Quiet keeps the page clean, Assist shows one subtle signal, and Focus can highlight more supporting passages.</p>
               <Toggle checked={settings.recapNotificationsEnabled} onChange={(recapNotificationsEnabled) => setSettings((current) => ({ ...current, recapNotificationsEnabled }))} label="Local quiet recap" description="Optionally show a private count of saved signals and open next steps once a day or week." />
               {settings.recapNotificationsEnabled && <div className="segmented recap-cadence" aria-label="Recap cadence"><button className={settings.recapCadence === 'daily' ? 'active' : ''} onClick={() => setSettings((current) => ({ ...current, recapCadence: 'daily' }))}>Daily</button><button className={settings.recapCadence === 'weekly' ? 'active' : ''} onClick={() => setSettings((current) => ({ ...current, recapCadence: 'weekly' }))}>Weekly</button></div>}
+              <Toggle checked={settings.dailyDigestEnabled} onChange={(dailyDigestEnabled) => setSettings((current) => ({ ...current, dailyDigestEnabled, ...(dailyDigestEnabled ? { automaticMemoryEnabled: true } : {}) }))} label="Daily reading digest" description="Turns on Quiet memory and creates one local note each day with what stood out, action points, and relevance-based items you may have missed. You choose when to email it." />
               <div className="range-field"><label>Relevance threshold <strong>{settings.relevanceThreshold}</strong></label><input type="range" min="10" max="70" value={settings.relevanceThreshold} onChange={(event) => setSettings((current) => ({ ...current, relevanceThreshold: Number(event.target.value) }))} /><small>Higher means fewer interruptions and model calls.</small></div>
               <div className="form-grid compact"><Field label="Maximum cloud calls per day"><input type="number" min="1" max="500" value={settings.maxModelCallsPerDay} onChange={(event) => setSettings((current) => ({ ...current, maxModelCallsPerDay: Number(event.target.value) }))} /></Field><Field label="Maximum source characters"><input type="number" min="2000" max="50000" step="1000" value={settings.maxSourceCharacters} onChange={(event) => setSettings((current) => ({ ...current, maxSourceCharacters: Number(event.target.value) }))} /></Field></div>
               {usage && <div className="usage-line"><span>Today</span><strong>{usage.calls} cloud calls</strong><span>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</span></div>}

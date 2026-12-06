@@ -34,6 +34,7 @@ describe('browser settings persistence', () => {
     expect(settings.siteAccess.allowedHosts).toEqual(['example.com']);
     expect(settings.siteAccess.blockedHosts).toEqual(['bank.example']);
     expect(settings.siteAccess.redactSensitiveData).toBe(true);
+    expect(settings.dailyDigestEnabled).toBe(false);
   });
 
   it('keeps valid user settings while bounding numeric controls', () => {

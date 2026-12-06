@@ -21,6 +21,7 @@ Version 0.4 starts in instant local mode. The store listing should lead with: **
 - `contextMenus`: offers “Explain with Intellect” for user-selected text.
 - `activeTab`: gives temporary access only after the user invokes the extension.
 - `scripting`: injects the assistant into the active tab or user-approved passive sites.
+- Optional `alarms` and `notifications`: schedule the user-enabled quiet recap or daily reading digest and notify the user when a local digest is ready. These permissions are requested only when the user turns on one of those settings.
 - Optional site access: requested at runtime for the exact allow-list, “all sites” passive mode, the chosen model-provider origin, or the user-entered sync-server origin.
 
 Incognito access is disabled. Manual mode does not request persistent access to ordinary webpages.

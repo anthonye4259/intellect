@@ -25,6 +25,7 @@ import { activateExistingWebTabs, ensureContentScript, hasBrowserAwarenessAccess
 import { IndexedDbVectorMemory } from '../lib/vector-memory';
 import { syncIfConnected } from '../lib/sync';
 import { isMacBridgeRunning, sendContextToMac, sendNoteToMac } from '../lib/bridge';
+import { buildDailyDigest } from '../lib/daily-digest';
 import {
   ChromeStorageStore,
   clearActionLog,
@@ -45,6 +46,8 @@ const memory = new PersonalMemoryRepository(new ChromeStorageStore());
 const semanticMemory = new IndexedDbVectorMemory();
 const QUIET_RECAP_ALARM = 'intellect-quiet-recap';
 const QUIET_RECAP_NOTIFICATION = 'intellect-quiet-recap-notification';
+const DAILY_DIGEST_ALARM = 'intellect-daily-digest';
+const DAILY_DIGEST_NOTIFICATION = 'intellect-daily-digest-notification';
 const RECAP_PERMISSIONS: chrome.permissions.Permissions = { permissions: ['alarms', 'notifications'] };
 const AUTOMATIC_MEMORY_BLOCKED_HOSTS = new Set([
   'chatgpt.com',
@@ -87,6 +90,7 @@ function automaticInsightFromAnalysis(
     summary: analysis.summary,
     whyItMatters: insight.whyItMatters,
     potentialEffect: insight.potentialEffect,
+    ...(insight.suggestedAction ? { suggestedAction: insight.suggestedAction } : {}),
     affectedAreas: insight.affectedAreas,
     urgency: insight.urgency,
     sourceQuote: insight.sourceQuote,
@@ -140,6 +144,34 @@ async function scheduleQuietRecap(): Promise<void> {
   if (!settings.recapNotificationsEnabled || !(await hasQuietRecapPermission())) return;
   const periodInMinutes = settings.recapCadence === 'weekly' ? 7 * 24 * 60 : 24 * 60;
   await chrome.alarms.create(QUIET_RECAP_ALARM, { delayInMinutes: periodInMinutes, periodInMinutes });
+}
+
+async function scheduleDailyDigest(): Promise<void> {
+  await chrome.alarms.clear(DAILY_DIGEST_ALARM).catch(() => false);
+  const settings = await getSettings();
+  if (!settings.dailyDigestEnabled || !(await hasQuietRecapPermission())) return;
+  await chrome.alarms.create(DAILY_DIGEST_ALARM, {
+    delayInMinutes: 24 * 60,
+    periodInMinutes: 24 * 60,
+  });
+}
+
+async function showDailyDigest(): Promise<void> {
+  const settings = await getSettings();
+  if (!settings.dailyDigestEnabled || !(await hasQuietRecapPermission())) return;
+  const snapshot = await memory.exportAll();
+  const digest = buildDailyDigest(snapshot.insights, snapshot.workspace ?? []);
+  if (!digest) return;
+  await memory.saveAutomaticWorkspaceNote(digest.item);
+  await semanticMemory.sync(await memory.exportAll());
+  void syncIfConnected().catch(() => undefined);
+  await chrome.notifications.create(DAILY_DIGEST_NOTIFICATION, {
+    type: 'basic',
+    iconUrl: chrome.runtime.getURL('icons/icon-128.png'),
+    title: 'Your Intellect digest is ready',
+    message: `${digest.insightCount + digest.noteCount} item${digest.insightCount + digest.noteCount === 1 ? '' : 's'} summarized · ${digest.actionCount} action point${digest.actionCount === 1 ? '' : 's'}`,
+    priority: 0,
+  });
 }
 
 async function showQuietRecap(): Promise<void> {
@@ -558,6 +590,7 @@ export default defineBackground(() => {
       })
       .catch(() => undefined);
     void scheduleQuietRecap().catch(() => undefined);
+    void scheduleDailyDigest().catch(() => undefined);
   });
 
   chrome.runtime.onStartup.addListener(() => {
@@ -569,6 +602,7 @@ export default defineBackground(() => {
       .catch(() => undefined);
     void syncIfConnected().catch(() => undefined);
     void scheduleQuietRecap().catch(() => undefined);
+    void scheduleDailyDigest().catch(() => undefined);
   });
 
   chrome.permissions.onAdded.addListener(() => {
@@ -579,23 +613,29 @@ export default defineBackground(() => {
       })
       .catch(() => undefined);
     void scheduleQuietRecap().catch(() => undefined);
+    void scheduleDailyDigest().catch(() => undefined);
   });
 
   chrome.permissions.onRemoved.addListener(() => {
     void getSettings().then(syncPassiveContentRegistration).catch(() => undefined);
     void scheduleQuietRecap().catch(() => undefined);
+    void scheduleDailyDigest().catch(() => undefined);
   });
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === 'local' && changes[SETTINGS_KEY]) void scheduleQuietRecap().catch(() => undefined);
+    if (areaName === 'local' && changes[SETTINGS_KEY]) {
+      void scheduleQuietRecap().catch(() => undefined);
+      void scheduleDailyDigest().catch(() => undefined);
+    }
   });
 
   chrome.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === QUIET_RECAP_ALARM) void showQuietRecap().catch(() => undefined);
+    if (alarm.name === DAILY_DIGEST_ALARM) void showDailyDigest().catch(() => undefined);
   });
 
   chrome.notifications.onClicked.addListener((notificationId) => {
-    if (notificationId !== QUIET_RECAP_NOTIFICATION) return;
+    if (notificationId !== QUIET_RECAP_NOTIFICATION && notificationId !== DAILY_DIGEST_NOTIFICATION) return;
     void memory.exportAll().then((snapshot) => {
       const hasOpenWorkspace = (snapshot.workspace ?? []).some((item) => item.status === 'open');
       return chrome.tabs.create({ url: chrome.runtime.getURL(`options.html?tab=${hasOpenWorkspace ? 'inbox' : 'memory'}`) });

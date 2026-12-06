@@ -20,7 +20,7 @@ Manual mode uses `activeTab`, which grants temporary access only after the user 
 
 Browser Awareness covers ordinary HTTP(S) tabs, including inactive loaded tabs, after one explicit Chrome permission approval. Chrome may suspend or discard inactive tabs; those tabs are analyzed after Chrome reloads them. Protected `chrome://` pages, the Chrome Web Store, extension pages, inaccessible embedded frames, canvas pixels, and DRM video remain unreadable.
 
-The optional local quiet recap uses Chrome's `alarms` and `notifications` permissions. It reports counts of explicitly saved insights and open local notes/tasks; it does not include page titles, quotes, URLs, or model-generated text in the notification. Recaps are off by default and can be set to daily or weekly in Intelligence settings.
+The optional local quiet recap uses Chrome's `alarms` and `notifications` permissions. It reports counts of explicitly saved insights and open local notes/tasks; it does not include page titles, quotes, URLs, or model-generated text in the notification. Recaps are off by default and can be set to daily or weekly in Intelligence settings. The optional daily reading digest uses the same permissions to create a local source-backed note from pages Intellect actually analyzed during the prior day. It includes action points and relevance-based “you may have missed” suggestions, not claims about pages or apps Intellect could not read. Email is a reviewed Gmail draft; the extension does not silently send mail.
 
 ## Sync credentials and hosting
 

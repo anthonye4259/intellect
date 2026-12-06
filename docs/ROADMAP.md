@@ -22,6 +22,7 @@
 - [x] Mac Keychain storage for user-owned Gemini/OpenRouter keys, local Ollama routing, source redaction, citation verification, and browser-companion handoff.
 - [x] Loopback-only Mac–Chrome bridge that sends the current extracted tab to the native Mac desk with one local permission approval.
 - [x] Local next-steps inbox: turn an insight into a note or task, mark tasks done, and keep the workspace in encrypted browser sync.
+- [x] Optional daily reading digest: summarize recently analyzed content into a local note with action points, relevance-based “you may have missed” items, and source links; email remains a reviewed Gmail draft.
 - [x] GitHub CI for TypeScript, macOS compilation, iOS project compilation, Pages, and tagged releases.
 
 ## Publisher and infrastructure work
@@ -40,6 +41,7 @@
 - [ ] Reuse the browser extension as a packaged Safari Web Extension after signed iOS/macOS containers are available.
 - [ ] Add encrypted sync to the native Mac and native iOS clients; the Mac–Chrome bridge is local context handoff, while browser and PWA sync remain the current interoperable memory pair.
 - [x] Add a user-controlled daily/weekly Quiet recap with local notifications.
+- [ ] Add optional Gmail OAuth for an explicitly enabled automatic digest send; the current build only opens a reviewed draft.
 - [ ] Add richer clustering across repeated saved signals without silently confirming memory.
 - [x] Add Edge and Firefox release packaging.
 - [ ] Add Android native share/OCR client only if the PWA share flow proves insufficient.

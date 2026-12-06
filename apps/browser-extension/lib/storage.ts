@@ -19,6 +19,7 @@ export interface AppSettings {
   passiveHighlights: boolean;
   desktopBridgeEnabled: boolean;
   recapNotificationsEnabled: boolean;
+  dailyDigestEnabled: boolean;
   recapCadence: 'daily' | 'weekly';
   attentionMode: 'quiet' | 'assist' | 'focus';
   activeProvider: ProviderId;
@@ -97,6 +98,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   passiveHighlights: true,
   desktopBridgeEnabled: false,
   recapNotificationsEnabled: false,
+  dailyDigestEnabled: false,
   recapCadence: 'daily',
   attentionMode: 'assist',
   activeProvider: 'ollama',
@@ -173,6 +175,7 @@ export function normalizeSettings(stored: unknown): AppSettings {
     passiveHighlights: typeof candidate.passiveHighlights === 'boolean' ? candidate.passiveHighlights : DEFAULT_SETTINGS.passiveHighlights,
     desktopBridgeEnabled: typeof candidate.desktopBridgeEnabled === 'boolean' ? candidate.desktopBridgeEnabled : DEFAULT_SETTINGS.desktopBridgeEnabled,
     recapNotificationsEnabled: typeof candidate.recapNotificationsEnabled === 'boolean' ? candidate.recapNotificationsEnabled : DEFAULT_SETTINGS.recapNotificationsEnabled,
+    dailyDigestEnabled: typeof candidate.dailyDigestEnabled === 'boolean' ? candidate.dailyDigestEnabled : DEFAULT_SETTINGS.dailyDigestEnabled,
     recapCadence: RECAP_CADENCES.includes(candidate.recapCadence as (typeof RECAP_CADENCES)[number]) ? candidate.recapCadence as AppSettings['recapCadence'] : DEFAULT_SETTINGS.recapCadence,
     attentionMode: ATTENTION_MODES.includes(candidate.attentionMode as (typeof ATTENTION_MODES)[number]) ? candidate.attentionMode as AppSettings['attentionMode'] : DEFAULT_SETTINGS.attentionMode,
     activeProvider: isProviderId(candidate.activeProvider) ? candidate.activeProvider : DEFAULT_SETTINGS.activeProvider,

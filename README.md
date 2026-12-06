@@ -23,6 +23,7 @@ Intellect is intentionally persona-neutral: it is for startup professionals, fou
 - Quiet, Assist, and Focus attention modes; Quiet leaves the page clean and keeps a recap only.
 - Deterministic local relevance before any optional model call, including a valid “nothing needs you here” result.
 - Natural-language onboarding, editable confirmed profile, saved insights, optional quiet memory notes in the **Next steps** inbox, reviewable memory proposals, export, and complete deletion. An automatic note includes a summary, why it matters, possible help or risk, and its source passage. Quiet notes stay local and never become confirmed profile context without approval.
+- Optional daily reading digest that turns recently analyzed pages into one local note with what stood out, action points, relevance-based “you may have missed” suggestions, and source links. Email remains a reviewed Gmail draft; nothing is sent silently.
 - Keyless local action planning with allowlisted tools for source opening, web research, email drafts, and calendar drafts.
 - A review checkpoint before account drafts, plus a visible local action history. Sending, purchasing, publishing, deleting, and account changes are not exposed as tools.
 

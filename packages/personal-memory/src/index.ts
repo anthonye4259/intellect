@@ -81,6 +81,7 @@ export interface SavedInsight {
   summary: string;
   whyItMatters: string;
   potentialEffect?: string;
+  suggestedAction?: string;
   affectedAreas?: string[];
   urgency?: 'now' | 'soon' | 'watch';
   sourceQuote?: string;
@@ -135,6 +136,7 @@ const savedInsightSchema = z.object({
   summary: z.string().trim().min(1).max(4_000),
   whyItMatters: z.string().trim().min(1).max(4_000),
   potentialEffect: z.string().trim().max(2_000).optional(),
+  suggestedAction: z.string().trim().max(500).optional(),
   affectedAreas: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
   urgency: z.enum(['now', 'soon', 'watch']).optional(),
   sourceQuote: z.string().trim().max(2_000).optional(),
