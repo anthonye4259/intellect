@@ -115,7 +115,8 @@ const CSS = `
   .ia-chat-message[data-role="user"] { display: flex; justify-content: flex-end; }
   .ia-chat-bubble { max-width: 92%; border-radius: 14px; padding: 10px 11px; white-space: pre-wrap; overflow-wrap: anywhere; color: #4f473f; background: #f0ebe3; font-size: 12px; }
   .ia-chat-message[data-role="assistant"] .ia-chat-bubble { max-width: 100%; color: #312b25; background: #fffefa; border: 1px solid rgba(90,72,52,.13); }
-  .ia-chat-source { display: block; margin-top: 7px; border-left: 2px solid #d6b78f; padding: 5px 0 5px 8px; color: #776b60; font: italic 10px/1.45 ui-serif, Georgia, serif; }
+  .ia-chat-source { display: block; width: 100%; margin-top: 7px; border: 0; border-left: 2px solid #d6b78f; padding: 5px 0 5px 8px; color: #776b60; background: transparent; cursor: pointer; text-align: left; font: italic 10px/1.45 ui-serif, Georgia, serif; }
+  .ia-chat-source:hover { color: #4f453b; background: rgba(214,183,143,.12); }
   .ia-chat-meta { margin-top: 7px; color: #8a7e72; font-size: 8px; }
   .ia-chat-followups { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 2px; }
   .ia-chat-followups button { border: 1px solid rgba(90,72,52,.13); border-radius: 999px; padding: 5px 8px; cursor: pointer; color: #6d5d4d; background: transparent; font-size: 9px; text-align: left; }
@@ -422,7 +423,7 @@ export default defineContentScript({
     let lastFeedFingerprint = '';
     let feedTimer: number | undefined;
     let feedCooldownUntil = 0;
-    let markerTargets: Array<{ button: HTMLButtonElement; target: HTMLElement }> = [];
+    let markerTargets: Array<{ button: HTMLButtonElement; target: HTMLElement; passageId: string }> = [];
     let chatMessages: ChatMessage[] = [];
     let chatPending = false;
     let runtimeEnabled: boolean = settings.assistantEnabled;
@@ -446,7 +447,7 @@ export default defineContentScript({
       thread.setAttribute('aria-label', 'Conversation about this page');
       thread.innerHTML = `<h2>Conversation</h2>${chatMessages.map((message) => {
         const citations = message.citations?.map((citation) =>
-          `<span class="ia-chat-source">“${escapeHtml(citation.quote)}”</span>`,
+          `<button type="button" class="ia-chat-source" data-chat-source="${escapeHtml(citation.passageId)}" aria-label="Show cited source">“${escapeHtml(citation.quote)}”</button>`,
         ).join('') ?? '';
         const followups = message.suggestedQuestions?.length
           ? `<div class="ia-chat-followups">${message.suggestedQuestions.map((question) =>
@@ -474,6 +475,9 @@ export default defineContentScript({
           chatForm.requestSubmit();
         });
       });
+      thread.querySelectorAll<HTMLButtonElement>('[data-chat-source]').forEach((button) => {
+        button.addEventListener('click', () => focusPassage(button.dataset.chatSource ?? ''));
+      });
       requestAnimationFrame(() => {
         body.scrollTop = body.scrollHeight;
       });
@@ -490,15 +494,13 @@ export default defineContentScript({
       }
     };
 
-    const focusSource = (insightId: string) => {
-      const markerTarget = markerTargets.find(({ button }) => button.dataset.insightId === insightId);
+    const focusPassage = (passageId: string) => {
+      if (!passageId) return;
+      const markerTarget = markerTargets.find((item) => item.passageId === passageId);
       let target = markerTarget?.target;
       if (!target) {
-        const insight = analysis?.insights.find((item) => item.id === insightId);
-        if (insight) {
-          const passage = extractPageContext(document, location.href).passages.find((item) => item.id === insight.passageId);
-          target = passage ? document.querySelector<HTMLElement>(passage.selector) ?? undefined : undefined;
-        }
+        const passage = extractPageContext(document, location.href).passages.find((item) => item.id === passageId);
+        target = passage ? document.querySelector<HTMLElement>(passage.selector) ?? undefined : undefined;
       }
       if (!target || target.closest('[data-intellect-root]')) return;
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -506,6 +508,11 @@ export default defineContentScript({
         markerTarget.button.hidden = false;
         markerTarget.button.focus({ preventScroll: true });
       }
+    };
+
+    const focusSource = (insightId: string) => {
+      const insight = analysis?.insights.find((item) => item.id === insightId);
+      if (insight) focusPassage(insight.passageId);
     };
 
     const clearHighlights = () => {
@@ -585,7 +592,7 @@ export default defineContentScript({
             ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
         });
         markerLayer.append(marker);
-        markerTargets.push({ button: marker, target });
+        markerTargets.push({ button: marker, target, passageId: passage.id });
       }
 
       if (ranges.length > 0 && HighlightConstructor && cssRegistry) {
