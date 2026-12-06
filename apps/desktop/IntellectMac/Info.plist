@@ -15,9 +15,9 @@
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.9.1</string>
+  <string>0.9.5</string>
   <key>CFBundleVersion</key>
-  <string>5</string>
+  <string>6</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSUIElement</key>
@@ -29,6 +29,8 @@
     <key>NSAllowsLocalNetworking</key>
     <true/>
   </dict>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Intellect only creates an Apple Note after you explicitly choose Save to Apple Notes.</string>
   <key>NSHumanReadableCopyright</key>
   <string>Copyright © 2026 Intellect contributors. Apache-2.0.</string>
   <key>NSPrincipalClass</key>

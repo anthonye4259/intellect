@@ -9,9 +9,17 @@ struct BrowserBridgeContext: Decodable {
     let extractedAt: String?
 }
 
+struct AppleNotesBridgeNote: Decodable {
+    let title: String
+    let content: String
+    let sourceUrl: String?
+    let sourceTitle: String?
+}
+
 /// A deliberately small loopback-only HTTP server used by the Chrome companion.
-/// It binds to 127.0.0.1, accepts only a bounded JSON POST, and has no route that
-/// can execute an action or read anything from the Mac.
+/// It binds to 127.0.0.1, accepts only bounded JSON POSTs, and exposes no route
+/// that can read anything from the Mac. Apple Notes writes still require a local
+/// user confirmation in the app.
 final class LocalBridgeServer {
     static let port: UInt16 = 42817
 
@@ -20,9 +28,11 @@ final class LocalBridgeServer {
     private var serverFD: Int32 = -1
     private var isRunning = false
     private let onContext: (BrowserBridgeContext) -> Void
+    private let onNote: (AppleNotesBridgeNote) -> Void
 
-    init(onContext: @escaping (BrowserBridgeContext) -> Void) {
+    init(onContext: @escaping (BrowserBridgeContext) -> Void, onNote: @escaping (AppleNotesBridgeNote) -> Void) {
         self.onContext = onContext
+        self.onNote = onNote
     }
 
     func start() {
@@ -136,16 +146,29 @@ final class LocalBridgeServer {
         let firstLine = header.split(separator: "\r\n").first.map(String.init) ?? ""
         if firstLine.hasPrefix("OPTIONS ") { return http(status: "204 No Content", body: "", contentType: "text/plain") }
         if firstLine.hasPrefix("GET /health ") { return http(status: "200 OK", body: "{\"ok\":true}", contentType: "application/json") }
-        guard firstLine.hasPrefix("POST /v1/context ") else { return http(status: "404 Not Found", body: "Not found.") }
+        let isContext = firstLine.hasPrefix("POST /v1/context ")
+        let isNote = firstLine.hasPrefix("POST /v1/note ")
+        guard isContext || isNote else { return http(status: "404 Not Found", body: "Not found.") }
 
         let bodyStart = headerEnd.upperBound
         let body = request.subdata(in: bodyStart..<request.count)
         do {
-            let context = try JSONDecoder().decode(BrowserBridgeContext.self, from: body)
-            guard !context.url.isEmpty, !context.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return http(status: "422 Unprocessable Entity", body: "Context is empty.")
+            if isContext {
+                let context = try JSONDecoder().decode(BrowserBridgeContext.self, from: body)
+                guard !context.url.isEmpty, !context.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return http(status: "422 Unprocessable Entity", body: "Context is empty.")
+                }
+                DispatchQueue.main.async { [onContext] in onContext(context) }
+                return http(status: "200 OK", body: "{\"ok\":true}", contentType: "application/json")
             }
-            DispatchQueue.main.async { [onContext] in onContext(context) }
+            let note = try JSONDecoder().decode(AppleNotesBridgeNote.self, from: body)
+            guard !note.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !note.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  note.title.count <= 240,
+                  note.content.count <= 4_000 else {
+                return http(status: "422 Unprocessable Entity", body: "Note is empty or too large.")
+            }
+            DispatchQueue.main.async { [onNote] in onNote(note) }
             return http(status: "200 OK", body: "{\"ok\":true}", contentType: "application/json")
         } catch {
             return http(status: "400 Bad Request", body: "Invalid context JSON.")

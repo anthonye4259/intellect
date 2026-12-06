@@ -24,7 +24,8 @@ export type RuntimeRequest =
   | { type: 'TEST_PROVIDER'; providerId: ProviderId }
   | { type: 'CHECK_MAC_BRIDGE' }
   | { type: 'SEND_ACTIVE_TAB_TO_MAC' }
-  | { type: 'SEND_CONTEXT_TO_MAC'; context: ExtractedPageContext };
+  | { type: 'SEND_CONTEXT_TO_MAC'; context: ExtractedPageContext }
+  | { type: 'SEND_NOTE_TO_MAC'; item: WorkspaceItem };
 
 export type RuntimeResponse =
   | { ok: true; analysis: AnalysisResult; cached?: boolean }

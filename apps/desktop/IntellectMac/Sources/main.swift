@@ -722,10 +722,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         buildPanel()
         buildStatusMenu()
         registerHotKey()
-        bridge = LocalBridgeServer { [weak self] context in
+        bridge = LocalBridgeServer(onContext: { [weak self] context in
             self?.showPanel()
             self?.controller.receive(browserContext: context)
-        }
+        }, onNote: { [weak self] note in
+            self?.confirmAppleNotesSave(note)
+        })
         bridge.start()
 
         if !UserDefaults.standard.bool(forKey: "intellect.hasLaunched") {
@@ -798,6 +800,45 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showPanel() {
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
+    }
+
+    private func confirmAppleNotesSave(_ note: AppleNotesBridgeNote) {
+        let alert = NSAlert()
+        alert.messageText = "Save this note to Apple Notes?"
+        alert.informativeText = "Intellect will create a note in the default Apple Notes account. Nothing is saved until you confirm."
+        alert.addButton(withTitle: "Save to Apple Notes")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        var body = note.content
+        if let sourceUrl = note.sourceUrl, !sourceUrl.isEmpty {
+            body += "\n\nSource: \(sourceUrl)"
+        }
+        let scriptTitle = appleScriptLiteral(note.title)
+        let scriptBody = appleScriptLiteral(body)
+        let script = """
+        tell application \"Notes\"
+            make new note with properties {name:\"\(scriptTitle)\", body:\"\(scriptBody)\"}
+        end tell
+        """
+        var error: NSDictionary?
+        _ = NSAppleScript(source: script)?.executeAndReturnError(&error)
+        if let error {
+            let failure = NSAlert()
+            failure.messageText = "Apple Notes could not save the note"
+            failure.informativeText = (error[NSAppleScript.errorMessage] as? String) ?? "Allow Intellect to control Notes in System Settings, then try again."
+            failure.runModal()
+        } else {
+            statusItem.button?.toolTip = "Intellect — note saved to Apple Notes"
+        }
+    }
+
+    private func appleScriptLiteral(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: "\\n")
     }
 
     @objc private func analyzeClipboard() {

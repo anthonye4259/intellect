@@ -49,9 +49,9 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     id: 'apple-notes',
     name: 'Apple Notes',
     group: 'notes',
-    description: 'Save a useful idea or source-backed summary to a note.',
+    description: 'Send a reviewed note through the Mac companion; confirm it in Apple Notes.',
     capabilities: ['Create note'],
-    availability: 'next',
+    availability: 'available',
   },
   {
     id: 'apple-reminders',

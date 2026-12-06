@@ -24,7 +24,7 @@ import type { ContentCommand, RuntimeRequest, RuntimeResponse } from '../lib/mes
 import { activateExistingWebTabs, ensureContentScript, hasBrowserAwarenessAccess, syncPassiveContentRegistration } from '../lib/permissions';
 import { IndexedDbVectorMemory } from '../lib/vector-memory';
 import { syncIfConnected } from '../lib/sync';
-import { isMacBridgeRunning, sendContextToMac } from '../lib/bridge';
+import { isMacBridgeRunning, sendContextToMac, sendNoteToMac } from '../lib/bridge';
 import {
   ChromeStorageStore,
   clearActionLog,
@@ -216,6 +216,17 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
       ok: true,
       sent,
       message: sent ? 'Current tab sent to the Mac intelligence desk.' : 'Mac desk is not running.',
+    };
+  }
+
+  if (request.type === 'SEND_NOTE_TO_MAC') {
+    const sent = await sendNoteToMac(request.item);
+    return {
+      ok: true,
+      sent,
+      message: sent
+        ? 'Note sent to the Mac. Confirm the Apple Notes prompt there.'
+        : 'Start Intellect on the Mac and connect the local bridge first.',
     };
   }
 

@@ -2,7 +2,7 @@
 
 Intellect is an open-source, local-first AI productivity assistant for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**—then helps keep the next step in view.
 
-Version 0.9.4 adds physical, source-backed notes to the invisible automatic-awareness layer. Relevant pages can show one small anchored signal while quiet pages stay empty; high-confidence signals can now land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. The loopback-only Mac–Chrome bridge remains available for the Granola-style native macOS intelligence desk.
+Version 0.9.5 adds a user-approved **Send to Apple Notes** action through the native Mac companion. Relevant pages can show one small anchored signal while quiet pages stay empty; high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. A user can send any note to Apple Notes after confirming in the Mac app.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 
@@ -59,7 +59,7 @@ Until the Chrome Web Store listing is published:
 
 Start with the [guided Chrome install page](https://anthonye4259.github.io/intellect/install.html), or follow these steps:
 
-1. Download and unzip `intellectbrowser-extension-0.9.4-chrome.zip` from the latest GitHub release.
+1. Download and unzip `intellectbrowser-extension-0.9.5-chrome.zip` from the latest GitHub release.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
 3. Pin Intellect, enter one sentence about what matters to you, choose **Save & enable awareness**, and approve Chrome’s one-time website-access prompt.
 
