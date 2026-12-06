@@ -104,6 +104,8 @@ function validateBaseUrl(settings: ProviderSettings): string {
   return trimSlash(url.toString());
 }
 
+const HEALTH_CHECK_TIMEOUT_MS = 10_000;
+
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 60_000): Promise<Response> {
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);
@@ -119,8 +121,8 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 60_0
   }
 }
 
-async function checkedJson(url: string, init: RequestInit): Promise<unknown> {
-  const response = await fetchWithTimeout(url, init);
+async function checkedJson(url: string, init: RequestInit, timeoutMs = 60_000): Promise<unknown> {
+  const response = await fetchWithTimeout(url, init, timeoutMs);
   const body = (await response.json().catch(() => null)) as
     | { error?: { message?: string } | string; message?: string }
     | null;
@@ -132,6 +134,38 @@ async function checkedJson(url: string, init: RequestInit): Promise<unknown> {
     throw new ProviderError(`Model provider rejected the request: ${detail}`, 'provider-response', response.status >= 500);
   }
   return body;
+}
+
+function normalizeModelId(value: string): string {
+  return value.trim().replace(/^models\//, '').replace(/:latest$/, '');
+}
+
+function listedModelIds(body: unknown): string[] {
+  if (!body || typeof body !== 'object') return [];
+  const record = body as { data?: unknown; models?: unknown };
+  const entries = Array.isArray(record.data)
+    ? record.data
+    : Array.isArray(record.models)
+      ? record.models
+      : [];
+  return entries.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const value = entry as { id?: unknown; name?: unknown };
+    const id = typeof value.id === 'string' ? value.id : typeof value.name === 'string' ? value.name : undefined;
+    return id ? [id] : [];
+  });
+}
+
+function modelIsListed(requested: string, available: string[]): boolean {
+  const normalized = normalizeModelId(requested);
+  return available.some((model) => normalizeModelId(model) === normalized);
+}
+
+function modelMissingMessage(provider: string, requested: string, available: string[]): string {
+  if (available.length === 0) {
+    return `${provider} responded, but did not list any models. Check the provider URL and model name.`;
+  }
+  return `${provider} is connected, but ${requested} was not found. Choose a model returned by the provider.`;
 }
 
 function requireApiKey(settings: ProviderSettings): string {
@@ -183,7 +217,7 @@ class OllamaProvider implements ModelProvider {
 
   async healthCheck(): Promise<{ ok: boolean; message: string }> {
     try {
-      const body = (await checkedJson(`${this.baseUrl}/api/tags`, { method: 'GET' })) as {
+      const body = (await checkedJson(`${this.baseUrl}/api/tags`, { method: 'GET' }, HEALTH_CHECK_TIMEOUT_MS)) as {
         models?: Array<{ name?: string }>;
       };
       const models = body.models?.map((model) => model.name) ?? [];
@@ -250,8 +284,17 @@ class OpenAiCompatibleProvider implements ModelProvider {
 
   async healthCheck(): Promise<{ ok: boolean; message: string }> {
     try {
-      requireApiKey(this.settings);
-      return { ok: true, message: 'Configuration is ready. The key is only used when you analyze content.' };
+      const body = await checkedJson(`${this.baseUrl}/v1/models`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${requireApiKey(this.settings)}` },
+      }, HEALTH_CHECK_TIMEOUT_MS);
+      const available = listedModelIds(body);
+      if (this.id === 'openrouter' && normalizeModelId(this.settings.model) === 'openrouter/free') {
+        return { ok: true, message: 'OpenRouter is connected. The free model router is ready.' };
+      }
+      return modelIsListed(this.settings.model, available)
+        ? { ok: true, message: `${this.settings.model} is ready.` }
+        : { ok: false, message: modelMissingMessage(this.id === 'openrouter' ? 'OpenRouter' : 'OpenAI', this.settings.model, available) };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : 'Provider is not configured.' };
     }
@@ -298,8 +341,17 @@ class AnthropicProvider implements ModelProvider {
 
   async healthCheck(): Promise<{ ok: boolean; message: string }> {
     try {
-      requireApiKey(this.settings);
-      return { ok: true, message: 'Configuration is ready. The key has not been sent yet.' };
+      const body = await checkedJson(`${this.baseUrl}/v1/models`, {
+        method: 'GET',
+        headers: {
+          'x-api-key': requireApiKey(this.settings),
+          'anthropic-version': '2023-06-01',
+        },
+      }, HEALTH_CHECK_TIMEOUT_MS);
+      const available = listedModelIds(body);
+      return modelIsListed(this.settings.model, available)
+        ? { ok: true, message: `${this.settings.model} is ready.` }
+        : { ok: false, message: modelMissingMessage('Anthropic', this.settings.model, available) };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : 'Add an API key.' };
     }
@@ -353,8 +405,13 @@ class GeminiProvider implements ModelProvider {
 
   async healthCheck(): Promise<{ ok: boolean; message: string }> {
     try {
-      requireApiKey(this.settings);
-      return { ok: true, message: 'Configuration is ready. The key has not been sent yet.' };
+      const body = await checkedJson(`${this.baseUrl}/v1beta/models?key=${encodeURIComponent(requireApiKey(this.settings))}`, {
+        method: 'GET',
+      }, HEALTH_CHECK_TIMEOUT_MS);
+      const available = listedModelIds(body);
+      return modelIsListed(this.settings.model, available)
+        ? { ok: true, message: `${this.settings.model} is ready.` }
+        : { ok: false, message: modelMissingMessage('Gemini', this.settings.model, available) };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : 'Add an API key.' };
     }

@@ -71,4 +71,47 @@ describe('provider request contracts', () => {
       'Remote provider URLs must use HTTPS',
     );
   });
+
+  it.each([
+    { id: 'openai' as const, body: { data: [{ id: 'test-model' }] }, path: '/v1/models' },
+    { id: 'anthropic' as const, body: { data: [{ id: 'test-model' }] }, path: '/v1/models' },
+    { id: 'gemini' as const, body: { models: [{ name: 'models/test-model' }] }, path: '/v1beta/models' },
+  ])('performs a read-only model check for $id', async ({ id, body, path }) => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await createModelProvider(settings({ id })).healthCheck();
+    expect(response).toEqual({ ok: true, message: 'test-model is ready.' });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(path);
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('GET');
+  });
+
+  it('accepts the OpenRouter free router after checking the provider', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: [] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await createModelProvider(settings({ id: 'openrouter', model: 'openrouter/free' })).healthCheck();
+    expect(response).toEqual({ ok: true, message: 'OpenRouter is connected. The free model router is ready.' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('reports a missing model instead of claiming configuration is ready', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: [{ id: 'another-model' }] }), { status: 200 }));
+
+    const response = await createModelProvider(settings({ id: 'openai' })).healthCheck();
+    expect(response.ok).toBe(false);
+    expect(response.message).toContain('test-model was not found');
+  });
+
+  it('fails before network access when a cloud key is missing', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await createModelProvider(settings({ id: 'gemini', apiKey: '' })).healthCheck();
+    expect(response).toEqual({ ok: false, message: 'Add an API key for this provider.' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
