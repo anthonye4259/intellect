@@ -1,4 +1,4 @@
-name: Release Intellect
+name: Release Intellect browser and phone builds
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -23,84 +23,13 @@ jobs:
       - run: npm run package:firefox
       - run: npm run verify:browser-packages
       - run: npm run build --workspace @intellect/mobile-web
-      - run: ditto -c -k --keepParent apps/mobile-web/dist apps/mobile-web/Intellect-phone-web.zip
-      - name: Set release version
-        run: echo "INTELLECT_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-      - name: Import Developer ID certificate
-        env:
-          APPLE_DEVELOPER_ID_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
-          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+      - name: Package phone web app
         run: |
           set -euo pipefail
-          KEYCHAIN_PATH="$RUNNER_TEMP/intellect-build.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
-          P12_PATH="$RUNNER_TEMP/intellect-developer-id.p12"
-
-          printf '%s' "$APPLE_DEVELOPER_ID_P12_BASE64" | base64 -D > "$P12_PATH"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$P12_PATH" \
-            -k "$KEYCHAIN_PATH" \
-            -P "$APPLE_DEVELOPER_ID_P12_PASSWORD" \
-            -T /usr/bin/codesign
-          security list-keychains -d user -s "$KEYCHAIN_PATH"
-          security set-key-partition-list \
-            -S apple-tool:,apple:,codesign: \
-            -s \
-            -k "$KEYCHAIN_PASSWORD" \
-            "$KEYCHAIN_PATH"
-
-          SIGNING_IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" \
-            | sed -n 's/.*"\(Developer ID Application:.*\)".*/\1/p' \
-            | head -n 1)"
-          if [[ -z "$SIGNING_IDENTITY" ]]; then
-            echo 'No Developer ID Application identity was found in the imported keychain.' >&2
-            security find-identity -v -p codesigning "$KEYCHAIN_PATH" >&2 || true
-            exit 1
-          fi
-
-          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
-          echo "INTELLECT_CODESIGN_IDENTITY=$SIGNING_IDENTITY" >> "$GITHUB_ENV"
-      - name: Build signed Mac app
-        run: INTELLECT_ARCHS='x86_64 arm64' apps/desktop/IntellectMac/build.sh
-      - name: Notarize and staple Mac artifacts
-        env:
-          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
-          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
-          APPLE_NOTARY_PRIVATE_KEY_P8: ${{ secrets.APPLE_NOTARY_PRIVATE_KEY_P8 }}
-        run: |
-          set -euo pipefail
-          APP_DIR="apps/desktop/IntellectMac/.output/Intellect.app"
-          ZIP_PATH="apps/desktop/IntellectMac/.output/Intellect-${INTELLECT_VERSION}-macOS.zip"
-          DMG_PATH="apps/desktop/IntellectMac/.output/Intellect-${INTELLECT_VERSION}-macOS.dmg"
-          NOTARY_KEY_PATH="$RUNNER_TEMP/AuthKey_${APPLE_NOTARY_KEY_ID}.p8"
-
-          printf '%s' "$APPLE_NOTARY_PRIVATE_KEY_P8" > "$NOTARY_KEY_PATH"
-          chmod 600 "$NOTARY_KEY_PATH"
-          xcrun notarytool submit "$DMG_PATH" \
-            --key "$NOTARY_KEY_PATH" \
-            --key-id "$APPLE_NOTARY_KEY_ID" \
-            --issuer "$APPLE_NOTARY_ISSUER_ID" \
-            --wait
-          xcrun stapler staple "$DMG_PATH"
-          xcrun stapler validate "$DMG_PATH"
-
-          # Staple the app too, then recreate the ZIP so both Mac downloads
-          # carry the notarization ticket.
-          xcrun stapler staple "$APP_DIR"
-          xcrun stapler validate "$APP_DIR"
-          rm -f "$ZIP_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ZIP_PATH"
+          (cd apps/mobile-web/dist && zip -qr ../Intellect-phone-web.zip .)
       - name: Create checksum
-        run: shasum -a 256 apps/browser-extension/.output/*-chrome.zip apps/browser-extension/.output/*-edge.zip apps/browser-extension/.output/*-firefox.zip apps/mobile-web/Intellect-phone-web.zip apps/desktop/IntellectMac/.output/*.zip apps/desktop/IntellectMac/.output/*.dmg > RELEASE_CHECKSUMS.txt
+        run: sha256sum apps/browser-extension/.output/*-chrome.zip apps/browser-extension/.output/*-edge.zip apps/browser-extension/.output/*-firefox.zip apps/mobile-web/Intellect-phone-web.zip > RELEASE_CHECKSUMS.txt
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" apps/browser-extension/.output/*-chrome.zip apps/browser-extension/.output/*-edge.zip apps/browser-extension/.output/*-firefox.zip apps/mobile-web/Intellect-phone-web.zip apps/desktop/IntellectMac/.output/*.zip apps/desktop/IntellectMac/.output/*.dmg RELEASE_CHECKSUMS.txt --generate-notes --verify-tag
-      - name: Remove temporary signing keychain
-        if: ${{ always() }}
-        run: |
-          if [[ -n "${KEYCHAIN_PATH:-}" && -f "$KEYCHAIN_PATH" ]]; then
-            security delete-keychain "$KEYCHAIN_PATH" || true
-          fi
+        run: gh release create "$GITHUB_REF_NAME" apps/browser-extension/.output/*-chrome.zip apps/browser-extension/.output/*-edge.zip apps/browser-extension/.output/*-firefox.zip apps/mobile-web/Intellect-phone-web.zip RELEASE_CHECKSUMS.txt --generate-notes --verify-tag
