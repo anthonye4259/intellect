@@ -220,6 +220,19 @@ const CSS = `
   .ia-quote { border-color: #b8d8ff; color: var(--ia-muted) !important; }
   .ia-action { color: var(--ia-ink) !important; background: var(--ia-bg); }
   .ia-impact { color: var(--ia-ink) !important; border-color: var(--ia-blue); background: var(--ia-blue-soft); }
+  .ia-contact-card { border: 1px solid var(--ia-line); border-radius: 14px; background: var(--ia-surface); padding: 14px; margin: 12px 0; }
+  .ia-contact-card h3 { margin: 0; color: var(--ia-ink); font-size: 14px; }
+  .ia-contact-subtitle { margin: 4px 0 10px; color: var(--ia-muted); font-size: 10px; }
+  .ia-contact-item { border-top: 1px solid var(--ia-soft-line); padding-top: 11px; margin-top: 11px; }
+  .ia-contact-item:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  .ia-contact-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ia-contact-head strong { color: var(--ia-ink); font-size: 13px; }
+  .ia-contact-action { border-radius: 999px; padding: 3px 7px; color: var(--ia-blue); background: var(--ia-blue-soft); font-size: 9px; text-transform: capitalize; }
+  .ia-contact-role { margin: 3px 0 6px; color: var(--ia-muted); font-size: 10px; }
+  .ia-contact-reason { margin: 6px 0; color: var(--ia-muted); font-size: 11px; }
+  .ia-contact-message { margin: 8px 0 0; border-left: 2px solid #b8d8ff; padding: 7px 9px; color: var(--ia-ink); background: var(--ia-bg); border-radius: 0 8px 8px 0; font-size: 11px; line-height: 1.45; }
+  .ia-contact-message-label { display: block; margin-bottom: 3px; color: var(--ia-muted); font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .ia-contact-item .ia-row { margin-top: 8px; }
   .ia-agent, .ia-divider { border-color: var(--ia-soft-line); background: transparent; }
   .ia-agent-item { border-color: var(--ia-line); background: var(--ia-bg); }
   .ia-agent-item strong { color: var(--ia-ink); }
@@ -278,6 +291,25 @@ function compactText(value: string, maximum = 240): string {
   return normalized.length > maximum
     ? `${normalized.slice(0, maximum - 1).trimEnd()}…`
     : normalized;
+}
+
+async function copyText(value: string): Promise<boolean> {
+  if (!value) return false;
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    const textarea = document.createElement('textarea');
+    textarea.value = value;
+    textarea.setAttribute('readonly', 'true');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.append(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    textarea.remove();
+    return copied;
+  }
 }
 
 interface TextPoint {
@@ -896,6 +928,19 @@ export default defineContentScript({
       body.querySelectorAll<HTMLButtonElement>('[data-show-source]').forEach((button) => {
         button.addEventListener('click', () => focusSource(button.dataset.showSource ?? ''));
       });
+      body.querySelectorAll<HTMLButtonElement>('[data-contact-source]').forEach((button) => {
+        button.addEventListener('click', () => focusPassage(button.dataset.contactSource ?? '', button.dataset.contactQuote));
+      });
+      body.querySelectorAll<HTMLButtonElement>('[data-contact-copy]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const suggestion = result.contactSuggestions?.find((item) => item.id === button.dataset.contactCopy);
+          if (!suggestion?.message) return;
+          const copied = await copyText(suggestion.message);
+          const original = button.textContent ?? 'Copy message';
+          button.textContent = copied ? 'Copied' : 'Copy failed';
+          if (copied) window.setTimeout(() => { button.textContent = original; }, 1600);
+        });
+      });
       body.querySelectorAll<HTMLButtonElement>('[data-workspace-kind]').forEach((button) => {
         button.addEventListener('click', async () => {
           const insight = result.insights.find((item) => item.id === button.dataset.workspaceId);
@@ -1002,11 +1047,23 @@ export default defineContentScript({
           </article>`,
         )
         .join('');
+      const contactSuggestions = result.contactSuggestions ?? [];
+      const contactCard = contactSuggestions.length > 0
+        ? `<section class="ia-contact-card" aria-label="People to contact"><div class="ia-kicker">Next connection</div><h3>People worth knowing</h3><p class="ia-contact-subtitle">Grounded in this page · review before you send anything</p>${contactSuggestions.map((suggestion) => `
+          <article class="ia-contact-item">
+            <div class="ia-contact-head"><strong>${escapeHtml(suggestion.name)}</strong><span class="ia-contact-action">${escapeHtml(suggestion.action)}</span></div>
+            ${(suggestion.role || suggestion.organization) ? `<p class="ia-contact-role">${escapeHtml([suggestion.role, suggestion.organization].filter(Boolean).join(' · '))}</p>` : ''}
+            <p class="ia-contact-reason">${escapeHtml(suggestion.reason)}</p>
+            ${suggestion.message ? `<div class="ia-contact-message"><span class="ia-contact-message-label">What to say</span>${escapeHtml(suggestion.message)}</div>` : ''}
+            <div class="ia-row"><button class="ia-button ghost" data-contact-source="${escapeHtml(suggestion.passageId)}" data-contact-quote="${escapeHtml(suggestion.sourceQuote)}">View evidence</button>${suggestion.message ? `<button class="ia-button secondary" data-contact-copy="${escapeHtml(suggestion.id)}">Copy message</button>` : ''}</div>
+          </article>`).join('')}</section>`
+        : '';
       body.innerHTML = `
         <div class="ia-kicker">For you</div>
         <div class="ia-hero"><div><h2>${escapeHtml(compactText(result.summary, 260))}</h2><p>${escapeHtml(compactText(result.strongestReason, 220))}</p></div></div>
         ${result.provider.warning ? `<div class="ia-status warning">${escapeHtml(result.provider.warning)}</div>` : ''}
         ${cards}
+        ${contactCard}
         <div class="ia-row"><button class="ia-button ghost ia-refresh">Refresh</button>${cached ? '<span class="ia-confidence">Saved locally</span>' : ''}</div>`;
       bindResultActions(result);
       renderChatThread();

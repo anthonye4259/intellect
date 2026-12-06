@@ -43,6 +43,25 @@ export interface HighlightRecommendation {
   score: number;
 }
 
+export type ContactRecommendationAction = 'message' | 'connect' | 'follow';
+
+/**
+ * A source-grounded person the user may want to contact after reading a page.
+ * Names are accepted only when both the person and an exact supporting quote
+ * can be verified against the extracted page text.
+ */
+export interface ContactSuggestion {
+  id: string;
+  name: string;
+  role?: string;
+  organization?: string;
+  action: ContactRecommendationAction;
+  reason: string;
+  message?: string;
+  sourceQuote: string;
+  passageId: string;
+}
+
 export interface AnalysisResult {
   id: string;
   status: 'relevant' | 'quiet';
@@ -51,6 +70,7 @@ export interface AnalysisResult {
   strongestReason: string;
   insights: PersonalizedInsight[];
   highlights: HighlightRecommendation[];
+  contactSuggestions: ContactSuggestion[];
   analyzedAt: string;
   provider: {
     used: boolean;
@@ -128,12 +148,22 @@ const modelInsightSchema = z.object({
 const modelAnalysisSchema = z.object({
   summary: z.string().min(8).max(1000),
   insights: z.array(modelInsightSchema).max(5),
+  contactSuggestions: z.array(z.object({
+    name: z.string().min(2).max(120),
+    role: z.string().min(2).max(160).optional(),
+    organization: z.string().min(2).max(160).optional(),
+    action: z.enum(['message', 'connect', 'follow']),
+    reason: z.string().min(8).max(500),
+    message: z.string().min(8).max(600).optional(),
+    sourceQuote: z.string().min(8).max(500),
+    passageId: z.string(),
+  })).max(3).default([]),
 });
 
 const MODEL_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'insights'],
+  required: ['summary', 'insights', 'contactSuggestions'],
   properties: {
     summary: { type: 'string' },
     insights: {
@@ -171,6 +201,25 @@ const MODEL_JSON_SCHEMA = {
           passageId: { type: 'string' },
           confidence: { type: 'number', minimum: 0, maximum: 1 },
           suggestedAction: { type: 'string' },
+        },
+      },
+    },
+    contactSuggestions: {
+      type: 'array',
+      maxItems: 3,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'action', 'reason', 'sourceQuote', 'passageId'],
+        properties: {
+          name: { type: 'string' },
+          role: { type: 'string' },
+          organization: { type: 'string' },
+          action: { type: 'string', enum: ['message', 'connect', 'follow'] },
+          reason: { type: 'string' },
+          message: { type: 'string' },
+          sourceQuote: { type: 'string' },
+          passageId: { type: 'string' },
         },
       },
     },
@@ -329,7 +378,7 @@ function groundedModelInsights(
   raw: unknown,
   passages: ExtractedPassage[],
   maximum: number,
-): { summary: string; insights: PersonalizedInsight[] } {
+): { summary: string; insights: PersonalizedInsight[]; contactSuggestions: ContactSuggestion[] } {
   const parsed = modelAnalysisSchema.parse(raw);
   const byId = new Map(passages.map((passage) => [passage.id, passage]));
   const insights = parsed.insights.slice(0, maximum).flatMap((insight, index) => {
@@ -357,7 +406,38 @@ function groundedModelInsights(
       },
     ];
   });
-  return { summary: parsed.summary, insights };
+  const contactSuggestions = parsed.contactSuggestions.slice(0, 3).flatMap((suggestion, index) => {
+    const passage = byId.get(suggestion.passageId);
+    if (!passage) return [];
+    const source = normalizeForGrounding(passage.text);
+    const quote = normalizeForGrounding(suggestion.sourceQuote);
+    const name = normalizeForGrounding(suggestion.name);
+    const explicitPersonFields = [passage.author, passage.heading]
+      .filter(Boolean)
+      .map((value) => normalizeForGrounding(value ?? ''));
+    // A recommendation must be anchored to the page twice: the exact quote
+    // must exist and the named person must appear in the passage or its
+    // explicit author/heading metadata. This supports social posts where the
+    // author is rendered beside the post rather than inside its body text.
+    if (
+      quote.length < 8 ||
+      !source.includes(quote) ||
+      name.length < 2 ||
+      (!source.includes(name) && !explicitPersonFields.some((field) => field.includes(name)))
+    ) return [];
+    return [{
+      id: createId(`contact-${index + 1}`),
+      name: suggestion.name,
+      ...(suggestion.role ? { role: suggestion.role } : {}),
+      ...(suggestion.organization ? { organization: suggestion.organization } : {}),
+      action: suggestion.action,
+      reason: suggestion.reason,
+      ...(suggestion.message ? { message: suggestion.message } : {}),
+      sourceQuote: suggestion.sourceQuote,
+      passageId: suggestion.passageId,
+    } satisfies ContactSuggestion];
+  });
+  return { summary: parsed.summary, insights, contactSuggestions };
 }
 
 function promptForPage(
@@ -393,6 +473,10 @@ Requirements:
 - Return at most three high-value insights; silence is better than filler.
 - Every insight must quote an exact contiguous phrase from its passage.
 - Do not invent opportunities, facts, risks, people, or actions.
+- Return up to three "contactSuggestions" only when a clearly identified person is explicitly named in the supplied page text and is plausibly useful to this user. Never infer a person's identity from a face, image, avatar, or visual appearance.
+- For every contact suggestion, use an exact person name from the passage text or its explicit author/heading metadata, cite an exact contiguous sourceQuote from that same passage, and recommend only one of message, connect, or follow.
+- A message must be a short, respectful, copy-ready note that uses only facts supported by the page and the user's confirmed profile. Never claim familiarity, prior contact, or an endorsement that is not stated. It is a draft for the user to review, not an automatic send.
+- Prefer the author, profile owner, researcher, founder, or explicitly named subject over generic people. Return an empty contactSuggestions array when no person is clearly identified or the page does not support a useful reason to reach out.
 - Explain the personal connection without exposing unrelated profile details.
 - State the plausible effect on this user separately from why it was noticed. Use cautious language for uncertain effects.
 - Name only the profile areas actually affected and assign urgency as now, soon, or watch.
@@ -413,6 +497,7 @@ function quietResult(score: number, reason: string): AnalysisResult {
     strongestReason: reason,
     insights: [],
     highlights: [],
+    contactSuggestions: [],
     analyzedAt: new Date().toISOString(),
     provider: { used: false, id: 'local-relevance' },
     privacy: { redactionCount: 0, redactionCategories: [] },
@@ -446,6 +531,7 @@ export async function analyzePage(
   let modelWarning: string | undefined;
   let summary = `${localInsights.length} passage${localInsights.length === 1 ? '' : 's'} connect to your current profile.`;
   let insights = localInsights;
+  let contactSuggestions: ContactSuggestion[] = [];
 
   if (options.provider) {
     try {
@@ -461,9 +547,10 @@ export async function analyzePage(
         sourcePassages,
         maxInsights,
       );
-      if (grounded.insights.length > 0) {
+      if (grounded.insights.length > 0 || grounded.contactSuggestions.length > 0) {
         summary = grounded.summary;
-        insights = grounded.insights;
+        if (grounded.insights.length > 0) insights = grounded.insights;
+        contactSuggestions = grounded.contactSuggestions;
       } else {
         modelWarning = 'The model response was not grounded in exact page text, so local results were used.';
       }
@@ -492,6 +579,7 @@ export async function analyzePage(
     strongestReason: relevance.strongestReason,
     insights,
     highlights,
+    contactSuggestions,
     analyzedAt: new Date().toISOString(),
     provider: {
       used: Boolean(modelResponse),

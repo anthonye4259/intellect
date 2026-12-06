@@ -30,6 +30,20 @@ const profile = {
   businessInterests: ['logistics customers'],
 };
 
+const contactContext: ExtractedPageContext = {
+  ...context,
+  url: 'https://www.linkedin.com/in/alex-rivera',
+  title: 'Alex Rivera — Founder at SignalWorks',
+  pageType: 'social',
+  passages: [{
+    id: 'profile-1',
+    selector: '#profile',
+    tagName: 'main',
+    position: 0,
+    text: 'Alex Rivera is the founder of SignalWorks, where the team builds tools for logistics operators and shares practical research on warehouse automation.',
+  }],
+};
+
 describe('intelligence engine grounding', () => {
   it('accepts model insights only when the source quote exists', async () => {
     const provider: ModelProvider = {
@@ -98,6 +112,59 @@ describe('intelligence engine grounding', () => {
     const result = await analyzePage(context, profile, { provider, relevanceThreshold: 1 });
     expect(result.insights[0]?.title).not.toBe('Imaginary acquisition');
     expect(result.provider.warning).toContain('not grounded');
+  });
+
+  it('shows only source-grounded people and drafts a reviewable outreach note', async () => {
+    const provider: ModelProvider = {
+      id: 'ollama',
+      healthCheck: async () => ({ ok: true, message: 'ready' }),
+      generate: async () => ({
+        provider: 'ollama',
+        model: 'test-local',
+        text: JSON.stringify({
+          summary: 'This profile is relevant to your logistics work.',
+          insights: [{
+            category: 'connection',
+            title: 'SignalWorks studies warehouse automation',
+            explanation: 'The profile describes work in your target area.',
+            whyItMatters: 'Your current project overlaps with warehouse automation.',
+            potentialEffect: 'A conversation could reveal a useful operator perspective.',
+            affectedAreas: ['current projects'],
+            urgency: 'watch',
+            confidenceReason: 'The profile states the founder and the company focus directly.',
+            sourceQuote: 'founder of SignalWorks',
+            passageId: 'profile-1',
+            confidence: 0.88,
+          }],
+          contactSuggestions: [
+            {
+              name: 'Alex Rivera',
+              role: 'Founder',
+              organization: 'SignalWorks',
+              action: 'message',
+              reason: 'Alex is explicitly identified as a founder working on warehouse automation, which overlaps with your current project.',
+              message: 'Hi Alex — I saw that SignalWorks builds tools for logistics operators. I am working on a related warehouse automation project and would value one perspective on what operators need most.',
+              sourceQuote: 'Alex Rivera is the founder of SignalWorks',
+              passageId: 'profile-1',
+            },
+            {
+              name: 'Jordan Lee',
+              action: 'connect',
+              reason: 'This person would be useful to meet.',
+              sourceQuote: 'Jordan Lee leads logistics research',
+              passageId: 'profile-1',
+            },
+          ],
+        }),
+      }),
+    };
+
+    const result = await analyzePage(contactContext, profile, { provider, relevanceThreshold: 1 });
+    expect(result.contactSuggestions).toHaveLength(1);
+    expect(result.contactSuggestions[0]?.name).toBe('Alex Rivera');
+    expect(result.contactSuggestions[0]?.action).toBe('message');
+    expect(result.contactSuggestions[0]?.message).toContain('Hi Alex');
+    expect(result.contactSuggestions[0]?.sourceQuote).toContain('Alex Rivera');
   });
 
   it('grounds conversational answers in exact page quotes', async () => {

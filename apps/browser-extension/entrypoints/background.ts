@@ -117,6 +117,15 @@ async function captureAutomaticMemory(
     `Possible help or risk\n${insight.potentialEffect ?? 'No clear help or risk identified yet.'}`,
     insight.affectedAreas?.length ? `Relevant areas\n${insight.affectedAreas.join(', ')}` : '',
     insight.sourceQuote ? `Source passage\n“${insight.sourceQuote}”` : '',
+    analysis.contactSuggestions?.length
+      ? `People worth knowing\n${analysis.contactSuggestions.map((suggestion) => [
+        `${suggestion.name} — ${suggestion.action}`,
+        suggestion.role || suggestion.organization ? [suggestion.role, suggestion.organization].filter(Boolean).join(' · ') : '',
+        suggestion.reason,
+        suggestion.message ? `Suggested note: ${suggestion.message}` : '',
+        `Evidence: “${suggestion.sourceQuote}”`,
+      ].filter(Boolean).join('\n')).join('\n\n')}`
+      : '',
   ].filter(Boolean);
   await memory.saveAutomaticWorkspaceNote({
     id: `automatic-note:${stableHash(insight.id)}`,
