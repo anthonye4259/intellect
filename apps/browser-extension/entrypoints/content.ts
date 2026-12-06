@@ -542,6 +542,13 @@ export default defineContentScript({
       const context = extractPageContext(document, location.href);
       const byId = new Map(context.passages.map((passage) => [passage.id, passage]));
       const ranges: Range[] = [];
+      const HighlightConstructor = (globalThis as typeof globalThis & {
+        Highlight?: new (...ranges: Range[]) => unknown;
+      }).Highlight;
+      const cssRegistry = (globalThis.CSS as unknown as {
+        highlights?: { set(name: string, highlight: unknown): void };
+      }).highlights;
+      const supportsExactHighlights = Boolean(HighlightConstructor && cssRegistry);
       const highlightLimit = settings.attentionMode === 'focus' ? 4 : 2;
       for (const highlight of result.highlights.slice(0, highlightLimit)) {
         const passage = byId.get(highlight.passageId);
@@ -549,7 +556,7 @@ export default defineContentScript({
         const element = document.querySelector<HTMLElement>(passage.selector);
         if (!element || element.closest('[data-intellect-root]')) continue;
         const range = rangeForQuote(element, highlight.quote);
-        if (range) {
+        if (range && supportsExactHighlights) {
           ranges.push(range);
         } else {
           element.dataset.intellectHighlight = 'true';
@@ -581,12 +588,6 @@ export default defineContentScript({
         markerTargets.push({ button: marker, target });
       }
 
-      const HighlightConstructor = (globalThis as typeof globalThis & {
-        Highlight?: new (...ranges: Range[]) => unknown;
-      }).Highlight;
-      const cssRegistry = (globalThis.CSS as unknown as {
-        highlights?: { set(name: string, highlight: unknown): void };
-      }).highlights;
       if (ranges.length > 0 && HighlightConstructor && cssRegistry) {
         cssRegistry.set('intellect-relevant', new HighlightConstructor(...ranges));
       }
