@@ -13,7 +13,7 @@ For a guided path, open the [Chrome install page](https://anthonye4259.github.io
 5. Turn on **Developer mode** (Chrome/Edge), choose **Load unpacked**, and select the unzipped extension folder. In Firefox, choose **This Firefox → Load Temporary Add-on…** and select the unzipped `manifest.json`.
 6. Pin **Intellect** from your browser’s extensions menu if you want it beside the address bar.
 7. Open Intellect, write one sentence about what matters to you, and choose **Save & enable awareness**.
-8. Approve the browser’s one-time access request if you want automatic analysis across ordinary web tabs. Choose **Analyze only this tab** when you prefer manual use.
+8. Automatic awareness is on by default. Approve the browser’s one-time access request to let it work across ordinary web tabs; choose **Analyze only this tab** when you prefer manual use.
 9. Use `⌘⇧I` / `Alt+Shift+I` to open or close the panel, and `⌘⇧A` / `Alt+Shift+A` to analyze the current tab without opening the popup. You can change these in the browser’s **Keyboard shortcuts** page.
 10. For technical reading, select a passage and choose **Simplify with Intellect** from the selection chip or right-click menu. Intellect underlines that exact source passage and explains it in plain English with brief key-term definitions.
 
@@ -31,7 +31,7 @@ The local path does not need an API key. Add a model only when you want page cha
 2. Open **Intelligence** and choose **Gemini Free**, **OpenRouter Free**, **Ollama Private**, OpenAI, or Anthropic.
 3. For a cloud provider, paste that provider's key into **API key**. Gemini and OpenRouter include links to create a free key.
 4. Leave **Remember this key** off for session-only use, or turn it on to keep the key in this Chrome profile.
-5. Choose **Save settings**, then **Test connection**.
+5. Choose **Save settings**, then **Test connection**. The key you save here is reused automatically for page analysis, jargon explanations, and chat; you do not need to enter it again on each page.
 
 Keys belong to the person using Intellect. They are never bundled with the extension, synced, exported, or written to the project. **Forget key** removes a cloud key from the browser. Ollama needs no key, but it does need Ollama and the model shown in the Intelligence screen running locally.
 

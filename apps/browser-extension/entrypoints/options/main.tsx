@@ -390,6 +390,18 @@ function App() {
       const snapshot = await memory.exportAll();
       await semanticMemory.sync(snapshot);
       setProfile(snapshot.profile);
+      // Profile setup is the one clear user gesture we can use for Chrome's
+      // optional site-access prompt. New installs are automatic by default, so
+      // finish that setup here instead of making people hunt for a second
+      // "enable" button later.
+      const currentSettings = await getSettings();
+      if (currentSettings.autoAnalyze && currentSettings.siteAccess.mode === 'manual') {
+        const automaticSettings = await enableBrowserAwareness(currentSettings);
+        if (automaticSettings) {
+          setSettings(automaticSettings);
+          setBrowserAwarenessActive(true);
+        }
+      }
       void syncIfConnected().catch(() => undefined);
       setNotice({ tone: 'success', text: 'Profile saved locally. Future analysis will use these confirmed details.' });
     } catch (error) {
@@ -447,8 +459,14 @@ function App() {
     }
     setIntelligenceSaving(true);
     const bounded = (value: number, minimum: number, maximum: number, fallback: number) => Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback;
+    const firstAutomaticSetup = !settings.autoAnalyzeConfigured;
+    const hasSavedProviderKey = settings.activeProvider !== 'ollama' && (
+      apiKey.trim().length > 0 || (firstAutomaticSetup && keyConfigured)
+    );
     const next = {
       ...settings,
+      autoAnalyze: firstAutomaticSetup ? true : settings.autoAnalyze,
+      autoAnalyzeConfigured: true,
       ...(settings.dailyDigestEnabled ? { automaticMemoryEnabled: true } : {}),
       relevanceThreshold: bounded(settings.relevanceThreshold, 10, 70, DEFAULT_SETTINGS.relevanceThreshold),
       maxModelCallsPerDay: bounded(settings.maxModelCallsPerDay, 1, 500, DEFAULT_SETTINGS.maxModelCallsPerDay),
@@ -460,6 +478,10 @@ function App() {
           model,
           baseUrl,
           rememberKey,
+          // Entering a key is the user's consent to use that provider. This
+          // also repairs profiles created by older builds where the key was
+          // saved but the provider's separate enabled flag stayed false.
+          enabled: activeProvider.enabled || hasSavedProviderKey,
         },
       },
     };
@@ -480,7 +502,13 @@ function App() {
         }
       }
       await clearAnalysisCache();
-      const saved = await getSettings();
+      let saved = await getSettings();
+      // If the first setup step was the model card rather than the profile,
+      // use this save click for Chrome's one-time ordinary-tab approval too.
+      if (firstAutomaticSetup && saved.autoAnalyze && saved.siteAccess.mode === 'manual') {
+        const automaticSettings = await enableBrowserAwareness(saved);
+        if (automaticSettings) saved = automaticSettings;
+      }
       await syncPassiveContentRegistration(saved);
       if (saved.assistantEnabled && !settings.assistantEnabled) {
         await activateExistingWebTabs(saved);
@@ -514,6 +542,7 @@ function App() {
         [settings.activeProvider]: {
           ...activeProvider,
           rememberKey: false,
+          enabled: false,
         },
       },
     };
@@ -1241,7 +1270,7 @@ function App() {
             </Card>
             <Card>
               <Toggle checked={settings.assistantEnabled} onChange={(assistantEnabled) => setSettings((current) => ({ ...current, assistantEnabled }))} label="Assistant enabled" description="Runs quietly on webpages; the launcher stays available when automatic mode is off." />
-              <Toggle checked={settings.autoAnalyze} onChange={(autoAnalyze) => setSettings((current) => ({ ...current, autoAnalyze }))} label="Automatic passive analysis" description="Still respects the access policy below and filters locally first. In Assist or Focus, high-confidence technical passages can also receive a small plain-English summary." />
+              <Toggle checked={settings.autoAnalyze} onChange={(autoAnalyze) => setSettings((current) => ({ ...current, autoAnalyze, autoAnalyzeConfigured: true }))} label="Automatic passive analysis" description="On by default. It filters locally first, then can add one small plain-English explanation beside high-confidence technical passages in Assist or Focus." />
               <Toggle checked={settings.automaticMemoryEnabled} onChange={(automaticMemoryEnabled) => setSettings((current) => ({ ...current, automaticMemoryEnabled }))} label="Quiet memory" description="Save only high-confidence relevant pages as physical notes in Next steps, with a summary, why it matters, possible help or risk, and the source. It never changes your confirmed profile automatically." />
               <Toggle checked={settings.passiveHighlights} onChange={(passiveHighlights) => setSettings((current) => ({ ...current, passiveHighlights }))} label="Inline highlights" description="Adds a subtle highlight to relevant source passages." />
               <Toggle checked={settings.siteAccess.redactSensitiveData} onChange={(redactSensitiveData) => setSettings((current) => ({ ...current, siteAccess: { ...current.siteAccess, redactSensitiveData } }))} label="Redact sensitive fields" description="Removes email, phone, payment, credential, and token patterns before model calls." />

@@ -11,10 +11,12 @@ import {
 import type { ActionLogEntry } from '@intellect/action-engine';
 
 export interface AppSettings {
-  version: 1;
+  version: 2;
   assistantEnabled: boolean;
   agentEnabled: boolean;
   autoAnalyze: boolean;
+  /** True after the user has saved the automatic-analysis preference. */
+  autoAnalyzeConfigured: boolean;
   automaticMemoryEnabled: boolean;
   passiveHighlights: boolean;
   desktopBridgeEnabled: boolean;
@@ -90,10 +92,13 @@ export function parseActionLog(value: unknown): ActionLogEntry[] {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  version: 1,
+  version: 2,
   assistantEnabled: true,
   agentEnabled: true,
-  autoAnalyze: false,
+  // New installs should feel invisible: local filtering starts automatically
+  // and the launcher stays hidden until there is something useful to show.
+  autoAnalyze: true,
+  autoAnalyzeConfigured: false,
   automaticMemoryEnabled: false,
   passiveHighlights: true,
   desktopBridgeEnabled: false,
@@ -166,11 +171,22 @@ export function normalizeSettings(stored: unknown): AppSettings {
   const candidate = isRecord(stored) ? stored : {};
   const storedProviders = isRecord(candidate.providerSettings) ? candidate.providerSettings : {};
   const storedSiteAccess = isRecord(candidate.siteAccess) ? candidate.siteAccess : {};
+  // Older builds defaulted this to false but had no way to distinguish a
+  // deliberate opt-out from an untouched default. Treat an unmarked profile as
+  // the new automatic default; once the user saves settings, the marker keeps
+  // their explicit choice intact.
+  const autoAnalyzeConfigured = typeof candidate.autoAnalyzeConfigured === 'boolean'
+    ? candidate.autoAnalyzeConfigured
+    : false;
   return {
     ...DEFAULT_SETTINGS,
+    version: 2,
     assistantEnabled: typeof candidate.assistantEnabled === 'boolean' ? candidate.assistantEnabled : DEFAULT_SETTINGS.assistantEnabled,
     agentEnabled: typeof candidate.agentEnabled === 'boolean' ? candidate.agentEnabled : DEFAULT_SETTINGS.agentEnabled,
-    autoAnalyze: typeof candidate.autoAnalyze === 'boolean' ? candidate.autoAnalyze : DEFAULT_SETTINGS.autoAnalyze,
+    autoAnalyze: autoAnalyzeConfigured && typeof candidate.autoAnalyze === 'boolean'
+      ? candidate.autoAnalyze
+      : DEFAULT_SETTINGS.autoAnalyze,
+    autoAnalyzeConfigured,
     automaticMemoryEnabled: typeof candidate.automaticMemoryEnabled === 'boolean' ? candidate.automaticMemoryEnabled : DEFAULT_SETTINGS.automaticMemoryEnabled,
     passiveHighlights: typeof candidate.passiveHighlights === 'boolean' ? candidate.passiveHighlights : DEFAULT_SETTINGS.passiveHighlights,
     desktopBridgeEnabled: typeof candidate.desktopBridgeEnabled === 'boolean' ? candidate.desktopBridgeEnabled : DEFAULT_SETTINGS.desktopBridgeEnabled,
@@ -206,7 +222,10 @@ export async function getSettings(): Promise<AppSettings> {
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {
-  const sanitized = normalizeSettings(settings);
+  // Any explicit save is a user acknowledgement of the current automatic
+  // analysis choice. This prevents future migrations from overriding a
+  // deliberate off switch.
+  const sanitized = normalizeSettings({ ...settings, autoAnalyzeConfigured: true });
   await chrome.storage.local.set({ [SETTINGS_KEY]: sanitized });
 }
 

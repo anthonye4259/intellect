@@ -2,6 +2,12 @@ import { DEFAULT_SETTINGS, normalizeSettings } from '../apps/browser-extension/l
 import { describe, expect, it } from 'vitest';
 
 describe('browser settings persistence', () => {
+  it('defaults to automatic awareness and migrates older unmarked settings', () => {
+    expect(DEFAULT_SETTINGS.autoAnalyze).toBe(true);
+    expect(normalizeSettings({ autoAnalyze: false }).autoAnalyze).toBe(true);
+    expect(normalizeSettings({ autoAnalyze: false, autoAnalyzeConfigured: true }).autoAnalyze).toBe(false);
+  });
+
   it('falls back safely when stored settings are malformed', () => {
     const settings = normalizeSettings({
       assistantEnabled: 'false',

@@ -5,7 +5,7 @@
 ```json
 {
   "activeProvider": "ollama",
-  "autoAnalyze": false,
+  "autoAnalyze": true,
   "relevanceThreshold": 28,
   "siteAccess": {
     "mode": "manual",
@@ -41,4 +41,6 @@ Choose a cloud provider in the extension UI, leave **Remember this key** off, an
 - maximum source characters: `12000`;
 - automatic site mode: **Allowed sites**.
 
-Keys are intentionally omitted from exportable configuration.
+Automatic awareness is on by default for new installs. The first profile save
+offers Chrome's one-time ordinary-tab permission; you can turn it off any time
+in Privacy. Keys are intentionally omitted from exportable configuration.
