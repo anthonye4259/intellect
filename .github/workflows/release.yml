@@ -1,4 +1,4 @@
-name: Release Intellect browser and phone builds
+name: Release Intellect Chrome extension
 
 on:
   push:
@@ -17,19 +17,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - run: npm run compile:packages
+      - run: npm run typecheck --workspace @intellect/browser-extension
+      - run: npm test
       - run: npm run package:chrome
-      - run: npm run package:edge
-      - run: npm run package:firefox
-      - run: npm run verify:browser-packages
-      - run: npm run build --workspace @intellect/mobile-web
-      - name: Package phone web app
-        run: |
-          set -euo pipefail
-          (cd apps/mobile-web/dist && zip -qr ../Intellect-phone-web.zip .)
+      - run: node scripts/verify-browser-packages.mjs chrome-mv3
+      - run: npm run verify:manifest
       - name: Create checksum
-        run: sha256sum apps/browser-extension/.output/*-chrome.zip apps/browser-extension/.output/*-edge.zip apps/browser-extension/.output/*-firefox.zip apps/mobile-web/Intellect-phone-web.zip > RELEASE_CHECKSUMS.txt
+        run: sha256sum apps/browser-extension/.output/*-chrome.zip > RELEASE_CHECKSUMS.txt
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" apps/browser-extension/.output/*-chrome.zip apps/browser-extension/.output/*-edge.zip apps/browser-extension/.output/*-firefox.zip apps/mobile-web/Intellect-phone-web.zip RELEASE_CHECKSUMS.txt --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" apps/browser-extension/.output/*-chrome.zip RELEASE_CHECKSUMS.txt --generate-notes --verify-tag

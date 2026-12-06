@@ -18,23 +18,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run check
-
-  mac-companion:
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v5
-      - run: INTELLECT_ARCHS='x86_64 arm64' apps/desktop/IntellectMac/build.sh
-      - run: lipo apps/desktop/IntellectMac/.output/Intellect.app/Contents/MacOS/Intellect -verify_arch x86_64 arm64
-      - run: codesign --verify --deep --strict apps/desktop/IntellectMac/.output/Intellect.app
-      - run: plutil -lint apps/desktop/IntellectMac/.output/Intellect.app/Contents/Info.plist
-
-  ios-source:
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v5
-      - run: brew install xcodegen
-      - working-directory: apps/ios/IntellectMobile
-        run: xcodegen generate
-      - working-directory: apps/ios/IntellectMobile
-        run: xcodebuild -project IntellectMobile.xcodeproj -scheme Intellect -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build CODE_SIGNING_ALLOWED=NO build
+      - run: npm run compile:packages
+      - run: npm run typecheck --workspace @intellect/browser-extension
+      - run: npm test
+      - run: npm run package:chrome
+      - run: node scripts/verify-browser-packages.mjs chrome-mv3
+      - run: npm run verify:manifest

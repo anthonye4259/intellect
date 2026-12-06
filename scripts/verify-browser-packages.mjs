@@ -2,11 +2,19 @@ import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const root = process.cwd();
-const variants = [
+const allVariants = [
   ['chrome-mv3', 3],
   ['edge-mv3', 3],
   ['firefox-mv2', 2],
 ];
+const requestedDirectories = process.argv.slice(2);
+const variants = requestedDirectories.length === 0
+  ? allVariants
+  : allVariants.filter(([directory]) => requestedDirectories.includes(directory));
+
+if (variants.length === 0) {
+  throw new Error(`Browser package verification failed: no known variants requested (${requestedDirectories.join(', ')})`);
+}
 
 function assert(condition, message) {
   if (!condition) throw new Error(`Browser package verification failed: ${message}`);
@@ -40,4 +48,4 @@ for (const [directory, manifestVersion] of variants) {
   }
 }
 
-process.stdout.write('Chrome, Edge, and Firefox browser packages passed manifest checks.\n');
+process.stdout.write(`${variants.map(([directory]) => directory).join(', ')} browser package(s) passed manifest checks.\n`);
