@@ -8,6 +8,7 @@ import type {
 } from '@intellect/intelligence-engine';
 import type { ProviderId } from '@intellect/model-providers';
 import type { SavedInsight, WorkspaceItem } from '@intellect/personal-memory';
+import type { AppSettings } from './storage';
 
 export type RuntimeRequest =
   | { type: 'ANALYZE_PAGE'; context: ExtractedPageContext; intent: 'automatic' | 'manual'; force?: boolean }
@@ -42,6 +43,7 @@ export type RuntimeResponse =
 
 export type ContentCommand =
   | { type: 'INTELLECT_PING' }
+  | { type: 'INTELLECT_UPDATE_SETTINGS'; settings: AppSettings }
   | { type: 'INTELLECT_SET_ENABLED'; enabled: boolean }
   | { type: 'INTELLECT_TOGGLE_PANEL' }
   | { type: 'INTELLECT_TRIGGER_ANALYSIS' }

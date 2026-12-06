@@ -17,7 +17,7 @@ import type { SavedInsight, WorkspaceItem, WorkspaceItemKind } from '@intellect/
 import { mayAnalyzeUrl } from '@intellect/privacy';
 import type { ContentCommand, RuntimeResponse } from '../lib/messages';
 import { sendRuntimeMessage } from '../lib/messages';
-import { getSettings } from '../lib/storage';
+import { getSettings, type AppSettings } from '../lib/storage';
 
 const CSS = `
   :host { all: initial; color-scheme: light dark; }
@@ -393,7 +393,7 @@ export default defineContentScript({
   runAt: 'document_idle',
   async main() {
     if (window.top !== window || document.querySelector('[data-intellect-root]')) return;
-    const settings = await getSettings();
+    let settings = await getSettings();
     if (!settings.assistantEnabled) return;
 
     const host = document.createElement('div');
@@ -473,8 +473,9 @@ export default defineContentScript({
     let citationFlashTimer: number | undefined;
     let chatMessages: ChatMessage[] = [];
     let chatPending = false;
+    let automaticAwarenessStarted = false;
     let runtimeEnabled: boolean = settings.assistantEnabled;
-    const launcherVisibleByDefault = !settings.autoAnalyze;
+    let launcherVisibleByDefault = !settings.autoAnalyze;
     launcher.style.display = launcherVisibleByDefault ? 'grid' : 'none';
 
     const setOpen = (open: boolean) => {
@@ -727,6 +728,29 @@ export default defineContentScript({
       selectionChip = undefined;
       launcher.style.display = 'none';
       markerLayer.replaceChildren();
+    };
+
+    const applySettings = (nextSettings: AppSettings) => {
+      settings = nextSettings;
+      launcherVisibleByDefault = !settings.autoAnalyze;
+
+      if (!settings.assistantEnabled) {
+        setRuntimeEnabled(false);
+        return;
+      }
+
+      runtimeEnabled = true;
+      launcher.style.display = isOpen ? 'none' : (launcherVisibleByDefault ? 'grid' : 'none');
+      if (!settings.passiveHighlights || settings.attentionMode === 'quiet') clearHighlights();
+
+      // A newly blocked host must lose its existing overlay immediately, even
+      // though the content script itself cannot be unloaded from the tab.
+      if (!mayAnalyzeUrl(location.href, settings.siteAccess, 'manual')) {
+        setOpen(false);
+        body.replaceChildren();
+        chatMessages = [];
+      }
+      if (settings.autoAnalyze) startAutomaticAwareness();
     };
 
     const applyHighlights = (result: AnalysisResult) => {
@@ -1010,6 +1034,9 @@ export default defineContentScript({
       suppressLoading = false,
     ) => {
       if (!runtimeEnabled) return;
+      if (intent === 'automatic' && (
+        !settings.autoAnalyze || !mayAnalyzeUrl(location.href, settings.siteAccess, 'automatic')
+      )) return;
       if (analysisInFlight) return;
       if (intent === 'manual') setOpen(true);
       if (!suppressLoading) {
@@ -1053,6 +1080,49 @@ export default defineContentScript({
         analysisInFlight = false;
       }
     };
+
+    function startAutomaticAwareness(): void {
+      if (
+        automaticAwarenessStarted ||
+        !settings.autoAnalyze ||
+        !mayAnalyzeUrl(location.href, settings.siteAccess, 'automatic')
+      ) return;
+      automaticAwarenessStarted = true;
+      window.setTimeout(() => void runAnalysis('automatic'), 900);
+
+      let observedUrl = location.href;
+      window.setInterval(() => {
+        if (location.href === observedUrl) return;
+        observedUrl = location.href;
+        chatMessages = [];
+        chatInput.value = '';
+        renderChatThread();
+        if (!mayAnalyzeUrl(observedUrl, settings.siteAccess, 'automatic')) return;
+        window.setTimeout(() => void runAnalysis('automatic', true, true), 700);
+      }, 1_500);
+
+      if (isSocialFeedUrl(location.href)) {
+        const postSelectors = getSocialPostSelectors(location.href);
+        const scheduleFeedAnalysis = () => {
+          if (feedTimer !== undefined) window.clearTimeout(feedTimer);
+          const delay = Math.max(1_200, feedCooldownUntil - Date.now());
+          feedTimer = window.setTimeout(() => {
+            feedTimer = undefined;
+            feedCooldownUntil = Date.now() + 8_000;
+            void runAnalysis('automatic', false, true);
+          }, delay);
+        };
+        const feedObserver = new MutationObserver((mutations) => {
+          const changed = mutations.some((mutation) => [...mutation.addedNodes].some((node) => {
+            if (!(node instanceof Element)) return false;
+            return postSelectors.some((selector) => node.matches(selector) || Boolean(node.querySelector(selector)));
+          }));
+          if (changed) scheduleFeedAnalysis();
+        });
+        feedObserver.observe(document.body, { childList: true, subtree: true });
+        window.addEventListener('scroll', scheduleFeedAnalysis, { passive: true });
+      }
+    }
 
     const renderSelectionResult = (selection: string, result: SelectionExplanation) => {
       const terms = result.terms?.length
@@ -1255,6 +1325,11 @@ export default defineContentScript({
         sendResponse({ ok: true });
         return;
       }
+      if (command.type === 'INTELLECT_UPDATE_SETTINGS') {
+        applySettings(command.settings);
+        sendResponse({ ok: true });
+        return;
+      }
       if (command.type === 'INTELLECT_SET_ENABLED') {
         setRuntimeEnabled(command.enabled);
         sendResponse({ ok: true });
@@ -1274,44 +1349,6 @@ export default defineContentScript({
       }
     });
 
-    if (
-      settings.autoAnalyze &&
-      mayAnalyzeUrl(location.href, settings.siteAccess, 'automatic')
-    ) {
-      window.setTimeout(() => void runAnalysis('automatic'), 900);
-
-      let observedUrl = location.href;
-      window.setInterval(() => {
-        if (location.href === observedUrl) return;
-        observedUrl = location.href;
-        chatMessages = [];
-        chatInput.value = '';
-        renderChatThread();
-        if (!mayAnalyzeUrl(observedUrl, settings.siteAccess, 'automatic')) return;
-        window.setTimeout(() => void runAnalysis('automatic', true, true), 700);
-      }, 1_500);
-
-      if (isSocialFeedUrl(location.href)) {
-        const postSelectors = getSocialPostSelectors(location.href);
-        const scheduleFeedAnalysis = () => {
-          if (feedTimer !== undefined) window.clearTimeout(feedTimer);
-          const delay = Math.max(1_200, feedCooldownUntil - Date.now());
-          feedTimer = window.setTimeout(() => {
-            feedTimer = undefined;
-            feedCooldownUntil = Date.now() + 8_000;
-            void runAnalysis('automatic', false, true);
-          }, delay);
-        };
-        const feedObserver = new MutationObserver((mutations) => {
-          const changed = mutations.some((mutation) => [...mutation.addedNodes].some((node) => {
-            if (!(node instanceof Element)) return false;
-            return postSelectors.some((selector) => node.matches(selector) || Boolean(node.querySelector(selector)));
-          }));
-          if (changed) scheduleFeedAnalysis();
-        });
-        feedObserver.observe(document.body, { childList: true, subtree: true });
-        window.addEventListener('scroll', scheduleFeedAnalysis, { passive: true });
-      }
-    }
+    startAutomaticAwareness();
   },
 });

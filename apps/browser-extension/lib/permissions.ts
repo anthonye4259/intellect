@@ -96,14 +96,32 @@ async function hasAllOrigins(origins: string[]): Promise<boolean> {
 }
 
 export async function syncPassiveContentRegistration(settings: AppSettings): Promise<void> {
+  const updateExistingSettings = async () => {
+    const tabs = await chrome.tabs.query({ url: ALL_WEB_ORIGINS });
+    await Promise.allSettled(
+      tabs
+        .filter((tab) => tab.id)
+        .map((tab) => chrome.tabs.sendMessage(
+          tab.id!,
+          { type: 'INTELLECT_UPDATE_SETTINGS', settings } satisfies import('./messages').ContentCommand,
+        ).catch(() => undefined)),
+    );
+  };
+
   const current = await chrome.scripting.getRegisteredContentScripts({ ids: [PASSIVE_SCRIPT_ID] });
   if (current.length > 0) {
     await chrome.scripting.unregisterContentScripts({ ids: [PASSIVE_SCRIPT_ID] });
   }
 
-  if (!settings.assistantEnabled) return;
+  if (!settings.assistantEnabled) {
+    await updateExistingSettings();
+    return;
+  }
   const { matches, excludeMatches } = passiveAccessPatterns(settings.siteAccess);
-  if (matches.length === 0 || !(await hasAllOrigins(matches))) return;
+  if (matches.length === 0 || !(await hasAllOrigins(matches))) {
+    await updateExistingSettings();
+    return;
+  }
 
   await chrome.scripting.registerContentScripts([
     {
@@ -115,6 +133,7 @@ export async function syncPassiveContentRegistration(settings: AppSettings): Pro
       persistAcrossSessions: true,
     },
   ]);
+  await updateExistingSettings();
 }
 
 export async function ensureContentScript(tabId: number): Promise<void> {
