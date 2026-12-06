@@ -465,7 +465,6 @@ export default defineContentScript({
     let feedCooldownUntil = 0;
     let markerTargets: Array<{ button: HTMLButtonElement; target: HTMLElement; passageId: string }> = [];
     let citationFlashTimer: number | undefined;
-    let selectionHighlightTimer: number | undefined;
     let chatMessages: ChatMessage[] = [];
     let chatPending = false;
     let runtimeEnabled: boolean = settings.assistantEnabled;
@@ -478,6 +477,7 @@ export default defineContentScript({
       panel.dataset.open = String(open);
       panel.setAttribute('aria-hidden', String(!open));
       panel.inert = !open;
+      if (!open) clearSelectionHighlight();
       launcher.style.display = open ? 'none' : (launcherVisibleByDefault ? 'grid' : 'none');
       if (open) shadow.querySelector<HTMLButtonElement>('.ia-close')?.focus();
       else if (launcherVisibleByDefault) launcher.focus();
@@ -604,7 +604,6 @@ export default defineContentScript({
         highlights?: { delete(name: string): boolean };
       }).highlights;
       cssRegistry?.delete('intellect-selection');
-      if (selectionHighlightTimer) window.clearTimeout(selectionHighlightTimer);
       document.querySelectorAll<HTMLElement>('[data-intellect-selection]').forEach((element) => {
         delete element.dataset.intellectSelection;
         element.style.removeProperty('background-image');
@@ -652,7 +651,6 @@ export default defineContentScript({
         target.style.setProperty('background-image', 'linear-gradient(180deg, transparent 72%, rgba(0, 113, 227, .36) 72%)', 'important');
         target.style.setProperty('border-radius', '3px', 'important');
       }
-      selectionHighlightTimer = window.setTimeout(clearSelectionHighlight, 12_000);
     };
 
     const focusSource = (insightId: string) => {
@@ -668,7 +666,6 @@ export default defineContentScript({
       cssRegistry?.delete('intellect-citation');
       cssRegistry?.delete('intellect-selection');
       if (citationFlashTimer) window.clearTimeout(citationFlashTimer);
-      if (selectionHighlightTimer) window.clearTimeout(selectionHighlightTimer);
       document.querySelectorAll<HTMLElement>('[data-intellect-highlight]').forEach((element) => {
         delete element.dataset.intellectHighlight;
         element.style.removeProperty('background-image');
