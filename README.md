@@ -2,7 +2,7 @@
 
 Intellect is an open-source, local-first AI productivity assistant for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**—then helps keep the next step in view.
 
-The current Chrome build (0.9.7) focuses on a simple Chrome-first workflow: relevant pages can show one small anchored signal while quiet pages stay empty, and high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. Notes can be edited, copied in bulk, emailed as a reviewed Gmail digest, or kept entirely local.
+The current Chrome build (0.9.8) focuses on a simple Chrome-first workflow: relevant pages can show one small anchored signal while quiet pages stay empty, and high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. Select any technical passage and Intellect can simplify it into plain English, define the key terms, and underline the exact source passage. Notes can be edited, copied in bulk, emailed as a reviewed Gmail digest, or kept entirely local.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 
@@ -67,6 +67,8 @@ Start with the [guided Chrome install page](https://anthonye4259.github.io/intel
 No Terminal, account, model download, or API key is needed. Store publication will reduce this to one click.
 
 Quiet memory is optional. After automatic awareness is enabled, open Privacy in the extension settings and turn on **Quiet memory** if you want high-confidence relevant pages written as physical, source-backed notes in **Next steps**. Chat, email, and other conversation domains are excluded from automatic memory capture by default.
+
+To decode a technical passage, select it on any ordinary web page and choose **Simplify with Intellect** from the small selection chip or the browser context menu. The selected source is underlined on the page while Intellect shows a plain-English explanation and definitions for only the terms that need them.
 
 For a copy-paste checklist, see [Install Intellect on a laptop](docs/INSTALL_LAPTOP.md).
 

@@ -140,6 +140,9 @@ const CSS = `
   @keyframes ia-spin { to { transform: rotate(360deg); } }
   .ia-selection-chip { position: fixed; z-index: 2147483647; border: 0; border-radius: 10px; padding: 7px 10px; background: #1d1a17; color: #fff8ef; box-shadow: 0 8px 25px rgba(0,0,0,.24); cursor: pointer; font: 600 11px/1 ui-sans-serif, system-ui; }
   .ia-selection { white-space: pre-wrap; border-left: 2px solid #d3b083; padding: 10px 0 10px 12px; color: #5f554b; font: italic 13px/1.55 ui-serif, Georgia, serif; margin-bottom: 16px; }
+  .ia-term-list { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+  .ia-term-list li { color: #5c544b; font-size: 12px; line-height: 1.45; }
+  .ia-term-list strong { color: #29241f; }
   @media (prefers-color-scheme: dark) {
     .ia-panel { color: #ece7df; background: rgba(28,26,23,.985); border-color: rgba(255,255,255,.1); }
     .ia-header { border-color: rgba(255,255,255,.08); } .ia-title span, .ia-muted { color: #a9a097; }
@@ -436,6 +439,12 @@ export default defineContentScript({
         text-decoration: underline 2px rgba(0, 113, 227, .72);
         text-underline-offset: 3px;
       }
+      ::highlight(intellect-selection) {
+        color: inherit;
+        background-color: rgba(0, 113, 227, .20);
+        text-decoration: underline 2px rgba(0, 113, 227, .82);
+        text-underline-offset: 3px;
+      }
     `;
     (document.head || document.documentElement).append(pageHighlightStyle);
 
@@ -449,12 +458,14 @@ export default defineContentScript({
     let analysis: AnalysisResult | undefined;
     let isOpen = false;
     let selectionChip: HTMLButtonElement | undefined;
+    let pendingSelectionRange: Range | undefined;
     let analysisInFlight = false;
     let lastFeedFingerprint = '';
     let feedTimer: number | undefined;
     let feedCooldownUntil = 0;
     let markerTargets: Array<{ button: HTMLButtonElement; target: HTMLElement; passageId: string }> = [];
     let citationFlashTimer: number | undefined;
+    let selectionHighlightTimer: number | undefined;
     let chatMessages: ChatMessage[] = [];
     let chatPending = false;
     let runtimeEnabled: boolean = settings.assistantEnabled;
@@ -588,6 +599,62 @@ export default defineContentScript({
       }
     };
 
+    const clearSelectionHighlight = () => {
+      const cssRegistry = (globalThis.CSS as unknown as {
+        highlights?: { delete(name: string): boolean };
+      }).highlights;
+      cssRegistry?.delete('intellect-selection');
+      if (selectionHighlightTimer) window.clearTimeout(selectionHighlightTimer);
+      document.querySelectorAll<HTMLElement>('[data-intellect-selection]').forEach((element) => {
+        delete element.dataset.intellectSelection;
+        element.style.removeProperty('background-image');
+        element.style.removeProperty('border-radius');
+      });
+    };
+
+    const highlightSelectedText = (selectedText: string) => {
+      clearSelectionHighlight();
+      const nativeSelection = document.getSelection();
+      let range: Range | undefined = pendingSelectionRange?.cloneRange();
+      pendingSelectionRange = undefined;
+      if (!range && nativeSelection && nativeSelection.rangeCount > 0 && !nativeSelection.isCollapsed) {
+        const candidate = nativeSelection.getRangeAt(0).cloneRange();
+        const startElement = candidate.startContainer.nodeType === Node.ELEMENT_NODE
+          ? candidate.startContainer as Element
+          : candidate.startContainer.parentElement;
+        if (startElement && !startElement.closest('[data-intellect-root]')) range = candidate;
+      }
+      if (!range) {
+        const context = extractPageContext(document, location.href);
+        for (const passage of context.passages) {
+          const element = document.querySelector<HTMLElement>(passage.selector);
+          if (!element || element.closest('[data-intellect-root]')) continue;
+          range = rangeForQuote(element, selectedText);
+          if (range) break;
+        }
+      }
+      if (!range) return;
+      const startElement = range.startContainer.nodeType === Node.ELEMENT_NODE
+        ? range.startContainer as Element
+        : range.startContainer.parentElement;
+      const target = (startElement?.closest('article, main, p, li, section, div') as HTMLElement | null) ?? startElement;
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const cssRegistry = (globalThis.CSS as unknown as {
+        highlights?: { set(name: string, highlight: unknown): void };
+      }).highlights;
+      const HighlightConstructor = (globalThis as typeof globalThis & {
+        Highlight?: new (...ranges: Range[]) => unknown;
+      }).Highlight;
+      if (HighlightConstructor && cssRegistry) {
+        cssRegistry.set('intellect-selection', new HighlightConstructor(range));
+      } else if (target) {
+        target.dataset.intellectSelection = 'true';
+        target.style.setProperty('background-image', 'linear-gradient(180deg, transparent 72%, rgba(0, 113, 227, .36) 72%)', 'important');
+        target.style.setProperty('border-radius', '3px', 'important');
+      }
+      selectionHighlightTimer = window.setTimeout(clearSelectionHighlight, 12_000);
+    };
+
     const focusSource = (insightId: string) => {
       const insight = analysis?.insights.find((item) => item.id === insightId);
       if (insight) focusPassage(insight.passageId, insight.sourceQuote);
@@ -599,7 +666,9 @@ export default defineContentScript({
       }).highlights;
       cssRegistry?.delete('intellect-relevant');
       cssRegistry?.delete('intellect-citation');
+      cssRegistry?.delete('intellect-selection');
       if (citationFlashTimer) window.clearTimeout(citationFlashTimer);
+      if (selectionHighlightTimer) window.clearTimeout(selectionHighlightTimer);
       document.querySelectorAll<HTMLElement>('[data-intellect-highlight]').forEach((element) => {
         delete element.dataset.intellectHighlight;
         element.style.removeProperty('background-image');
@@ -607,6 +676,11 @@ export default defineContentScript({
       });
       document.querySelectorAll<HTMLElement>('[data-intellect-citation]').forEach((element) => {
         delete element.dataset.intellectCitation;
+        element.style.removeProperty('background-image');
+        element.style.removeProperty('border-radius');
+      });
+      document.querySelectorAll<HTMLElement>('[data-intellect-selection]').forEach((element) => {
+        delete element.dataset.intellectSelection;
         element.style.removeProperty('background-image');
         element.style.removeProperty('border-radius');
       });
@@ -957,7 +1031,8 @@ export default defineContentScript({
       const selection = provided?.trim() || document.getSelection()?.toString().trim() || '';
       if (!selection) return;
       setOpen(true);
-      body.innerHTML = `<div class="ia-kicker">Selected text</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><div class="ia-spinner"></div><p class="ia-muted" style="text-align:center">Building a contextual explanation…</p>`;
+      highlightSelectedText(selection);
+      body.innerHTML = `<div class="ia-kicker">Simplify this passage</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><div class="ia-spinner"></div><p class="ia-muted" style="text-align:center">Translating the jargon into plain English…</p>`;
       try {
         const response = await sendRuntimeMessage({
           type: 'EXPLAIN_SELECTION',
@@ -971,7 +1046,10 @@ export default defineContentScript({
           return;
         }
         const result = response.explanation;
-        body.innerHTML = `<div class="ia-kicker">Contextual explanation</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><article class="ia-card"><h3>What it means</h3><p>${escapeHtml(result.explanation)}</p></article><article class="ia-card"><h3>Why it connects</h3><p>${escapeHtml(result.connection)}</p></article>${result.warning ? `<div class="ia-status warning">${escapeHtml(result.warning)}</div>` : ''}<div class="ia-status">${escapeHtml(result.provider)}</div>`;
+        const terms = result.terms?.length
+          ? `<article class="ia-card"><h3>Key terms</h3><ul class="ia-term-list">${result.terms.map((item) => `<li><strong>${escapeHtml(item.term)}</strong> — ${escapeHtml(item.meaning)}</li>`).join('')}</ul></article>`
+          : '';
+        body.innerHTML = `<div class="ia-kicker">Plain English</div><div class="ia-selection">${escapeHtml(selection.slice(0, 1200))}</div><article class="ia-card"><h3>What it means</h3><p>${escapeHtml(result.explanation)}</p></article>${terms}<article class="ia-card"><h3>Why it connects</h3><p>${escapeHtml(result.connection)}</p></article>${result.warning ? `<div class="ia-status warning">${escapeHtml(result.warning)}</div>` : ''}<div class="ia-status">${escapeHtml(result.provider)}</div>`;
         renderChatThread();
       } catch (error) {
         renderError(error instanceof Error ? error.message : 'The selected text could not be explained.');
@@ -1071,10 +1149,13 @@ export default defineContentScript({
       selectionChip = undefined;
       const selection = document.getSelection()?.toString().trim() ?? '';
       if (selection.length < 12 || selection.length > 4000) return;
+      pendingSelectionRange = document.getSelection()?.rangeCount
+        ? document.getSelection()?.getRangeAt(0).cloneRange()
+        : undefined;
       const mouse = event as MouseEvent;
       selectionChip = document.createElement('button');
       selectionChip.className = 'ia-selection-chip';
-      selectionChip.textContent = 'Explain with Intellect';
+      selectionChip.textContent = 'Simplify with Intellect';
       selectionChip.style.left = `${Math.min(mouse.clientX + 8, window.innerWidth - 160)}px`;
       selectionChip.style.top = `${Math.max(8, mouse.clientY - 42)}px`;
       selectionChip.addEventListener('click', () => {

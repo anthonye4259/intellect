@@ -18,7 +18,7 @@ Version 0.4 starts in instant local mode. The store listing should lead with: **
 ## Permission disclosure
 
 - `storage`: stores the confirmed profile, settings, saved insights, optional quiet-memory notes in the local Next steps inbox, reviewable proposals, feedback, cache, usage counters, and optional encrypted-sync configuration locally. Quiet-memory notes are off by default and never become confirmed profile context automatically.
-- `contextMenus`: offers “Explain with Intellect” for user-selected text.
+- `contextMenus`: offers “Simplify with Intellect” for user-selected text. Intellect underlines the exact selected passage and returns a plain-English explanation plus only the key terms that need defining.
 - `activeTab`: gives temporary access only after the user invokes the extension.
 - `scripting`: injects the assistant into the active tab or user-approved passive sites.
 - Optional `alarms` and `notifications`: schedule the user-enabled quiet recap or daily reading digest and notify the user when a local digest is ready. These permissions are requested only when the user turns on one of those settings.

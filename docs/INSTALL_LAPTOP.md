@@ -15,6 +15,7 @@ For a guided path, open the [Chrome install page](https://anthonye4259.github.io
 7. Open Intellect, write one sentence about what matters to you, and choose **Save & enable awareness**.
 8. Approve the browser’s one-time access request if you want automatic analysis across ordinary web tabs. Choose **Analyze only this tab** when you prefer manual use.
 9. Use `⌘⇧I` / `Alt+Shift+I` to open or close the panel, and `⌘⇧A` / `Alt+Shift+A` to analyze the current tab without opening the popup. You can change these in the browser’s **Keyboard shortcuts** page.
+10. For technical reading, select a passage and choose **Simplify with Intellect** from the selection chip or right-click menu. Intellect underlines that exact source passage and explains it in plain English with brief key-term definitions.
 
 The extension works immediately with private local relevance, highlights, summaries, memory, notes, tasks, and guarded action plans. A model is optional.
 

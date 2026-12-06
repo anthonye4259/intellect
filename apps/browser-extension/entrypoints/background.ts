@@ -579,7 +579,7 @@ export default defineBackground(() => {
     void chrome.contextMenus.removeAll().then(() => {
       chrome.contextMenus.create({
         id: 'intellect-explain-selection',
-        title: 'Explain with Intellect',
+        title: 'Simplify with Intellect',
         contexts: ['selection'],
       });
     });

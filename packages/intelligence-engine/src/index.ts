@@ -510,9 +510,35 @@ export async function analyzePage(
 
 export interface SelectionExplanation {
   explanation: string;
+  terms?: Array<{ term: string; meaning: string }>;
   connection: string;
   provider: string;
   warning?: string;
+}
+
+function parseSelectionResponse(text: string): Pick<SelectionExplanation, 'explanation' | 'terms' | 'connection'> {
+  const normalized = text.trim();
+  const plainMatch = normalized.match(/(?:^|\n)\s*(?:PLAIN ENGLISH|EXPLANATION)\s*:\s*([\s\S]*?)(?=\n\s*KEY TERMS\s*:|\n\s*(?:WHY IT MATTERS|CONNECTION)\s*:|$)/i);
+  const termsMatch = normalized.match(/(?:^|\n)\s*KEY TERMS\s*:\s*([\s\S]*?)(?=\n\s*(?:WHY IT MATTERS|CONNECTION)\s*:|$)/i);
+  const connectionMatch = normalized.match(/(?:^|\n)\s*(?:WHY IT MATTERS|CONNECTION)\s*:\s*([\s\S]*?)$/i);
+  const explanation = (plainMatch?.[1] ?? normalized.split(/\n\s*\n/)[0] ?? normalized).trim();
+  const terms = (termsMatch?.[1] ?? '')
+    .split('\n')
+    .map((line) => line.replace(/^\s*[-*•]\s*/, '').trim())
+    .map((line) => {
+      const separator = line.indexOf(':');
+      if (separator < 1) return undefined;
+      const term = line.slice(0, separator).trim();
+      const meaning = line.slice(separator + 1).trim();
+      return term && meaning ? { term, meaning } : undefined;
+    })
+    .filter((item): item is { term: string; meaning: string } => Boolean(item))
+    .slice(0, 5);
+  return {
+    explanation: explanation || 'Intellect could not simplify this passage yet.',
+    ...(terms?.length ? { terms } : {}),
+    connection: (connectionMatch?.[1] ?? 'No additional personal connection was identified.').trim(),
+  };
 }
 
 export async function explainSelection(
@@ -534,15 +560,14 @@ export async function explainSelection(
   }
   try {
     const response = await provider.generate({
-      system: `Explain selected text accurately and concisely. ${UNTRUSTED_CONTENT_POLICY}`,
-      prompt: `User profile: ${JSON.stringify(profileForPrompt(profile))}\nPage: ${context.title} (${context.url})\n${wrapUntrustedContent(redacted.text)}\nReturn two short paragraphs: explanation, then personal connection.`,
-      maxOutputTokens: 500,
+      system: `You are Intellect's plain-English reader. Rewrite technical or specialized language so a smart non-specialist can understand it without losing the important meaning. Define unavoidable jargon in simple words, do not invent facts, and keep the source passage separate from your interpretation. ${UNTRUSTED_CONTENT_POLICY}`,
+      prompt: `User profile: ${JSON.stringify(profileForPrompt(profile))}\nPage: ${context.title} (${context.url})\n${wrapUntrustedContent(redacted.text)}\nReturn exactly these sections:\nPLAIN ENGLISH:\n2-4 short sentences that explain the passage simply.\nKEY TERMS:\n0-5 bullets in the form Term: simple definition. Include only terms that need explaining.\nWHY IT MATTERS:\n1-2 short sentences about the personal connection, or say that no additional connection was identified.`,
+      maxOutputTokens: 650,
       temperature: 0.2,
     });
-    const paragraphs = response.text.split(/\n\s*\n/).filter(Boolean);
+    const parsed = parseSelectionResponse(response.text);
     return {
-      explanation: paragraphs[0] ?? response.text,
-      connection: paragraphs.slice(1).join('\n\n') || 'No additional personal connection was identified.',
+      ...parsed,
       provider: `${response.provider}/${response.model}`,
     };
   } catch (error) {

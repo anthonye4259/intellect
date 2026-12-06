@@ -1,5 +1,5 @@
 import type { ExtractedPageContext } from '@intellect/context-extraction';
-import { analyzePage, chatWithPage } from '@intellect/intelligence-engine';
+import { analyzePage, chatWithPage, explainSelection } from '@intellect/intelligence-engine';
 import type { ModelProvider } from '@intellect/model-providers';
 import { createEmptyProfile } from '@intellect/personal-memory';
 import { describe, expect, it } from 'vitest';
@@ -148,5 +148,30 @@ describe('intelligence engine grounding', () => {
     const result = await chatWithPage('Was there an acquisition?', context, profile, { provider });
     expect(result.citations).toEqual([]);
     expect(result.warning).toContain('could not be verified');
+  });
+
+  it('turns a technical selection into plain English and defines jargon', async () => {
+    const provider: ModelProvider = {
+      id: 'ollama',
+      healthCheck: async () => ({ ok: true, message: 'ready' }),
+      generate: async () => ({
+        provider: 'ollama',
+        model: 'test-local',
+        text: 'PLAIN ENGLISH:\nThe company is making its software work across more systems.\n\nKEY TERMS:\n- interoperability: the ability for different systems to work together\n- API: a controlled way for software to communicate\n\nWHY IT MATTERS:\nThis may be useful if your project needs to connect with other tools.',
+      }),
+    };
+
+    const result = await explainSelection(
+      'The platform improves interoperability through an API layer.',
+      { title: 'Technical article', url: 'https://news.example/technical' },
+      profile,
+      provider,
+    );
+    expect(result.explanation).toContain('work across more systems');
+    expect(result.terms).toEqual([
+      { term: 'interoperability', meaning: 'the ability for different systems to work together' },
+      { term: 'API', meaning: 'a controlled way for software to communicate' },
+    ]);
+    expect(result.connection).toContain('connect with other tools');
   });
 });
