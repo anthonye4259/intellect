@@ -1,5 +1,6 @@
 import {
   createEmptyProfile,
+  hasProfileContext,
   MEMORY_KEYS,
   parseNaturalLanguageProfile,
   PersonalMemoryRepository,
@@ -24,6 +25,14 @@ class MemoryStore implements KeyValueStore {
 }
 
 describe('natural-language onboarding', () => {
+  it('treats any saved profile context as one-time onboarding completion', () => {
+    expect(hasProfileContext(createEmptyProfile('2026-01-01T00:00:00.000Z'))).toBe(false);
+    expect(hasProfileContext({
+      ...createEmptyProfile('2026-01-01T00:00:00.000Z'),
+      interests: ['robotics'],
+    })).toBe(true);
+  });
+
   it('creates an editable draft without inventing sensitive traits', () => {
     const draft = parseNaturalLanguageProfile(
       'I lead product at a climate technology company. I am currently building a carbon accounting tool. I want to learn robotics. I prefer concise bullet points.',

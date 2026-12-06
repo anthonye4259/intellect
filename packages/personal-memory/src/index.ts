@@ -216,6 +216,26 @@ export function createEmptyProfile(now = new Date().toISOString()): PersonalProf
   return personalProfileSchema.parse({ createdAt: now, updatedAt: now });
 }
 
+export function hasProfileContext(profile: PersonalProfile): boolean {
+  return Boolean(
+    profile.onboardingText ||
+      profile.professionalBackground ||
+      profile.educationExpertise.length ||
+      profile.interests.length ||
+      profile.shortTermGoals.length ||
+      profile.longTermGoals.length ||
+      profile.currentProjects.length ||
+      profile.careerObjectives.length ||
+      profile.businessInterests.length ||
+      profile.learningObjectives.length ||
+      profile.existingKnowledge.length ||
+      profile.informationPreferences.length ||
+      profile.peopleOrganizations.length ||
+      profile.decisionsChallenges.length ||
+      profile.communicationPreferences.length
+  );
+}
+
 function clean(value: string): string {
   return value
     .replace(/^(i am|i'm|i work as|i work in|my goal is|my goals are|i want to|i'm trying to|i am trying to)\s+/i, '')

@@ -252,6 +252,13 @@ function escapeHtml(value: string): string {
   })[character] ?? character);
 }
 
+function compactText(value: string, maximum = 240): string {
+  const normalized = value.replace(/\s+/g, ' ').trim();
+  return normalized.length > maximum
+    ? `${normalized.slice(0, maximum - 1).trimEnd()}…`
+    : normalized;
+}
+
 interface TextPoint {
   node: Text;
   offset: number;
@@ -810,13 +817,19 @@ export default defineContentScript({
       body.querySelector<HTMLButtonElement>('.ia-profile')?.addEventListener('click', () => void chrome.runtime.openOptionsPage());
     };
 
-    const renderAnalysis = (result: AnalysisResult, cached = false, context?: ExtractedPageContext) => {
+    const renderAnalysis = (
+      result: AnalysisResult,
+      cached = false,
+      _context?: ExtractedPageContext,
+    ) => {
       analysis = result;
       if (result.status === 'quiet') {
-        body.innerHTML = `<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">✓</div><div class="ia-kicker">Attention protected</div><h2>Nothing needs you here</h2><p>${escapeHtml(result.summary)}</p><div class="ia-status">Relevance ${result.relevanceScore}/100 · No model call needed</div><button class="ia-button secondary ia-refresh">Check again</button></div></div>`;
+        // Quiet pages stay quiet. Do not show a judgement card or a relevance score;
+        // the launcher remains available for an explicit chat or re-check.
+        clearHighlights();
+        body.replaceChildren();
         bindResultActions(result);
         renderChatThread();
-        applyHighlights(result);
         shadow.querySelector('.ia-dot')?.remove();
         return;
       }
@@ -824,33 +837,20 @@ export default defineContentScript({
         .map(
           (insight) => `<article class="ia-card" data-insight-id="${escapeHtml(insight.id)}" data-passage-id="${escapeHtml(insight.passageId)}">
             <div class="ia-card-top"><span class="ia-badge">${escapeHtml(insight.category)}</span><h3>${escapeHtml(insight.title)}</h3></div>
-            <p>${escapeHtml(insight.explanation)}</p>
-            <p><strong>Why Intellect noticed:</strong> ${escapeHtml(insight.whyItMatters)}</p>
-            <p class="ia-impact"><strong>How it could affect you:</strong> ${escapeHtml(insight.potentialEffect)}</p>
+            <p>${escapeHtml(compactText(insight.explanation, 260))}</p>
             <div class="ia-meta"><span>${escapeHtml(insight.urgency)}</span>${insight.affectedAreas.map((area) => `<span>${escapeHtml(area)}</span>`).join('')}</div>
-            <p class="ia-quote">“${escapeHtml(insight.sourceQuote)}”</p>
-            ${insight.suggestedAction ? `<p class="ia-action"><strong>What you could do:</strong> ${escapeHtml(insight.suggestedAction)}</p>` : ''}
-            <details class="ia-confidence"><summary>${Math.round(insight.confidence * 100)}% confidence</summary><p>${escapeHtml(insight.confidenceReason)}</p></details>
-            <div class="ia-row ia-primary-actions"><button class="ia-button" data-agent-plan="${escapeHtml(insight.id)}">Plan actions</button><button class="ia-button secondary" data-save="${escapeHtml(insight.id)}">Save</button><button class="ia-button ghost" data-show-source="${escapeHtml(insight.id)}">Show source</button><details class="ia-more-actions"><summary>More</summary><div class="ia-more-menu"><button class="ia-button ghost" data-workspace-kind="note" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Save this insight as a note">Add note</button><button class="ia-button ghost" data-workspace-kind="task" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Add this insight as a task">Add task</button><button class="ia-button ghost" data-remember="${escapeHtml(insight.id)}" aria-label="Remember this insight" title="Add a memory proposal for your review">Remember</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not useful</button></div></details></div>
+            <p class="ia-quote">“${escapeHtml(compactText(insight.sourceQuote, 220))}”</p>
+            <div class="ia-row ia-primary-actions"><button class="ia-button ghost" data-show-source="${escapeHtml(insight.id)}">View in article</button><details class="ia-more-actions"><summary>More</summary><div class="ia-more-menu"><button class="ia-button ghost" data-agent-plan="${escapeHtml(insight.id)}">Plan actions</button><button class="ia-button ghost" data-save="${escapeHtml(insight.id)}">Save</button><button class="ia-button ghost" data-workspace-kind="note" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Save this insight as a note">Add note</button><button class="ia-button ghost" data-workspace-kind="task" data-workspace-id="${escapeHtml(insight.id)}" aria-label="Add this insight as a task">Add task</button><button class="ia-button ghost" data-remember="${escapeHtml(insight.id)}" aria-label="Remember this insight" title="Add a memory proposal for your review">Remember</button><button class="ia-button ghost" data-feedback="not-useful" data-id="${escapeHtml(insight.id)}" aria-label="Not useful insight">Not useful</button><details class="ia-confidence"><summary>Why this surfaced</summary><p>${escapeHtml(compactText(insight.whyItMatters, 220))} ${escapeHtml(compactText(insight.potentialEffect, 220))}</p></details></div></details></div>
             <div class="ia-agent" data-agent-host></div>
           </article>`,
         )
         .join('');
-      const pageOverview = context ? `
-        <section class="ia-context-card" aria-label="Page overview">
-          <div class="ia-context-heading"><div><span class="ia-kicker">At a glance</span><strong>${escapeHtml(context.siteName || location.hostname)}</strong></div><span class="ia-context-type">${escapeHtml(context.pageType)}</span></div>
-          <div class="ia-context-meta"><span>${context.passages.length} passages analyzed</span>${context.headings.slice(0, 2).map((heading) => `<span>${escapeHtml(heading)}</span>`).join('')}</div>
-          ${result.insights[0] ? '<div class="ia-page-actions"><button class="ia-button secondary" data-page-action="save">Save</button><button class="ia-button secondary" data-page-action="note">Add note</button><button class="ia-button" data-page-action="task">Add task</button></div>' : ''}
-        </section>` : '';
       body.innerHTML = `
-        <div class="ia-kicker">AI productivity</div>
-        <div class="ia-hero"><div class="ia-score" style="--score:${result.relevanceScore * 3.6}deg"><span>${result.relevanceScore}</span></div><div><h2>${escapeHtml(result.summary)}</h2><p>${escapeHtml(result.strongestReason)}</p></div></div>
-        ${pageOverview}
+        <div class="ia-kicker">For you</div>
+        <div class="ia-hero"><div><h2>${escapeHtml(compactText(result.summary, 260))}</h2><p>${escapeHtml(compactText(result.strongestReason, 220))}</p></div></div>
         ${result.provider.warning ? `<div class="ia-status warning">${escapeHtml(result.provider.warning)}</div>` : ''}
         ${cards}
-        <div class="ia-divider"></div>
-        <div class="ia-row"><button class="ia-button secondary ia-refresh">Reanalyze</button><button class="ia-button ghost ia-profile">Edit profile</button></div>
-        <div class="ia-status">${cached ? 'Cached · ' : ''}${result.provider.used ? `${escapeHtml(result.provider.id)} / ${escapeHtml(result.provider.model ?? 'model')}` : 'Private local relevance'}${result.privacy.redactionCount ? ` · ${result.privacy.redactionCount} sensitive item(s) redacted` : ''}</div>`;
+        <div class="ia-row"><button class="ia-button ghost ia-refresh">Refresh</button>${cached ? '<span class="ia-confidence">Saved locally</span>' : ''}</div>`;
       bindResultActions(result);
       renderChatThread();
       applyHighlights(result);
@@ -859,7 +859,14 @@ export default defineContentScript({
     };
 
     const renderError = (message: string, code?: string) => {
-      body.innerHTML = `<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">!</div><h2>Couldn’t analyze this page</h2><p>${escapeHtml(message)}</p><div class="ia-row" style="justify-content:center"><button class="ia-button secondary ia-refresh">Try again</button>${code === 'PROFILE_REQUIRED' ? '<button class="ia-button ia-profile">Set up profile</button>' : ''}</div></div></div>`;
+      if (code === 'PROFILE_REQUIRED') {
+        // Profile setup belongs in the extension popup and is persisted once in
+        // chrome.storage. Never turn every page into another onboarding screen.
+        body.replaceChildren();
+        renderChatThread();
+        return;
+      }
+      body.innerHTML = `<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">!</div><h2>Couldn’t analyze this page</h2><p>${escapeHtml(message)}</p><div class="ia-row" style="justify-content:center"><button class="ia-button secondary ia-refresh">Try again</button></div></div></div>`;
       bindResultActions(analysis ?? ({ insights: [] } as unknown as AnalysisResult));
       renderChatThread();
     };

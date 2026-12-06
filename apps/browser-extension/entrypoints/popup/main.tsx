@@ -1,4 +1,4 @@
-import { parseNaturalLanguageProfile, PersonalMemoryRepository } from '@intellect/personal-memory';
+import { hasProfileContext, parseNaturalLanguageProfile, PersonalMemoryRepository } from '@intellect/personal-memory';
 import { LogoMark } from '@intellect/shared-ui';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -38,7 +38,7 @@ function App() {
   useEffect(() => {
     void Promise.all([getSettings(), memory.getProfile(), getDailyUsage(), memory.listRecords(), memory.listWorkspaceItems()]).then(([loadedSettings, profile, loadedUsage, records, workspaceItems]) => {
       setSettings(loadedSettings);
-      setProfileReady(Boolean(profile.onboardingText));
+      setProfileReady(hasProfileContext(profile));
       setUsage(loadedUsage);
       setPendingMemoryCount(records.filter((record) => record.status === 'inferred').length);
       setOpenWorkspaceCount(workspaceItems.filter((item) => item.status === 'open').length);

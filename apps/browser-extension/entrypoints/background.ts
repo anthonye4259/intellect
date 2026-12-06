@@ -14,8 +14,8 @@ import {
 } from '@intellect/intelligence-engine';
 import { createModelProvider } from '@intellect/model-providers';
 import {
+  hasProfileContext,
   PersonalMemoryRepository,
-  type PersonalProfile,
   type WorkspaceItem,
 } from '@intellect/personal-memory';
 import { mayAnalyzeUrl } from '@intellect/privacy';
@@ -80,16 +80,6 @@ async function showQuietRecap(): Promise<void> {
     message: parts.join(' · '),
     priority: 0,
   });
-}
-
-function profileHasContext(profile: PersonalProfile): boolean {
-  return Boolean(
-    profile.onboardingText ||
-      profile.professionalBackground ||
-      profile.interests.length ||
-      profile.shortTermGoals.length ||
-      profile.currentProjects.length,
-  );
 }
 
 async function sendToActiveTab(command: ContentCommand): Promise<void> {
@@ -293,7 +283,7 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
   const settings = await getSettings();
   const snapshot = await memory.exportAll();
   const profile = snapshot.profile;
-  if (!profileHasContext(profile)) {
+  if (!hasProfileContext(profile)) {
     return {
       ok: false,
       error: 'Finish your personal profile before analyzing a page.',

@@ -1,4 +1,4 @@
-import { clusterSavedInsights, parseNaturalLanguageProfile, PersonalMemoryRepository, type MemoryRecord, type PersonalProfile, type SavedInsight, type WorkspaceItem } from '@intellect/personal-memory';
+import { clusterSavedInsights, hasProfileContext, parseNaturalLanguageProfile, PersonalMemoryRepository, type MemoryRecord, type PersonalProfile, type SavedInsight, type WorkspaceItem } from '@intellect/personal-memory';
 import { Button, Card, LogoMark, Spinner } from '@intellect/shared-ui';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -189,7 +189,7 @@ function App() {
       : syncConfiguration.lastSyncedAt
         ? 'Synced'
         : 'Connected';
-  const isOnboarding = useMemo(() => !profile?.onboardingText, [profile]);
+  const isOnboarding = useMemo(() => !profile || !hasProfileContext(profile), [profile]);
   const visibleWorkspaceItems = useMemo(() => {
     const query = workspaceQuery.trim().toLowerCase();
     return workspaceItems
