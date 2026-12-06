@@ -107,6 +107,25 @@ async function captureAutomaticMemory(
   const prior = (await memory.listInsights()).find((item) => item.id === insight.id);
   await memory.saveAutomaticInsight(insight);
   if (!prior) await memory.proposeMemoryFromAutomaticInsight(insight.id);
+  const noteSections = [
+    `Summary\n${insight.summary}`,
+    `Why it matters\n${insight.whyItMatters}`,
+    `Possible help or risk\n${insight.potentialEffect ?? 'No clear help or risk identified yet.'}`,
+    insight.affectedAreas?.length ? `Relevant areas\n${insight.affectedAreas.join(', ')}` : '',
+    insight.sourceQuote ? `Source passage\n“${insight.sourceQuote}”` : '',
+  ].filter(Boolean);
+  await memory.saveAutomaticWorkspaceNote({
+    id: `automatic-note:${stableHash(insight.id)}`,
+    kind: 'note',
+    title: insight.title,
+    content: noteSections.join('\n\n').slice(0, 4_000),
+    capture: 'automatic',
+    status: 'open',
+    sourceUrl: insight.url,
+    sourceTitle: context.title,
+    createdAt: insight.createdAt,
+    updatedAt: insight.createdAt,
+  });
   await semanticMemory.sync(await memory.exportAll());
   void syncIfConnected().catch(() => undefined);
 }

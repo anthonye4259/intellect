@@ -193,4 +193,54 @@ describe('memory editing', () => {
       sourceUrl: 'https://example.com/research',
     }]);
   });
+
+  it('stores automatic page notes in the workspace without overwriting a user note', async () => {
+    const repository = new PersonalMemoryRepository(new MemoryStore());
+    await repository.saveAutomaticWorkspaceNote({
+      id: 'automatic-note:research',
+      kind: 'note',
+      title: 'A useful research signal',
+      content: 'Summary\nA source-backed summary.\n\nPossible help or risk\nCould help a current project.',
+      capture: 'automatic',
+      status: 'open',
+      sourceUrl: 'https://example.com/research',
+      sourceTitle: 'Research page',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    await expect(repository.listWorkspaceItems()).resolves.toMatchObject([{
+      id: 'automatic-note:research',
+      capture: 'automatic',
+      sourceTitle: 'Research page',
+    }]);
+
+    await repository.upsertWorkspaceItem({
+      id: 'automatic-note:research',
+      kind: 'note',
+      title: 'My edited note',
+      content: 'I added my own context.',
+      status: 'open',
+      sourceUrl: 'https://example.com/research',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    await repository.saveAutomaticWorkspaceNote({
+      id: 'automatic-note:research',
+      kind: 'note',
+      title: 'A later automatic title',
+      content: 'This must not overwrite the user note.',
+      capture: 'automatic',
+      status: 'open',
+      sourceUrl: 'https://example.com/research',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    await expect(repository.listWorkspaceItems()).resolves.toMatchObject([{
+      id: 'automatic-note:research',
+      title: 'My edited note',
+      content: 'I added my own context.',
+      capture: 'manual',
+    }]);
+  });
 });

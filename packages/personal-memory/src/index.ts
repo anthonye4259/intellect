@@ -104,6 +104,8 @@ export interface WorkspaceItem {
   kind: WorkspaceItemKind;
   title: string;
   content: string;
+  /** Whether this note was written by the user or captured from a relevant page. */
+  capture?: 'manual' | 'automatic';
   status: WorkspaceItemStatus;
   sourceUrl?: string;
   sourceTitle?: string;
@@ -147,6 +149,7 @@ const workspaceItemSchema = z.object({
   kind: z.enum(['note', 'task']),
   title: z.string().trim().min(1).max(240),
   content: z.string().trim().min(1).max(4_000),
+  capture: z.enum(['manual', 'automatic']).default('manual'),
   status: z.enum(['open', 'done']),
   sourceUrl: safeHttpUrlSchema.optional(),
   sourceTitle: z.string().trim().max(240).optional(),
@@ -575,6 +578,28 @@ export class PersonalMemoryRepository {
     await this.store.set(
       MEMORY_KEYS.workspace,
       [validated, ...items.filter((existing) => existing.id !== validated.id)].slice(0, 500),
+    );
+  }
+
+  /**
+   * Stores a source-backed note in the user's local Next steps inbox.
+   * Automatic notes never replace a note the user wrote or edited themselves.
+   */
+  async saveAutomaticWorkspaceNote(item: WorkspaceItem): Promise<void> {
+    const validated = workspaceItemSchema.parse({ ...item, capture: 'automatic' }) as WorkspaceItem;
+    const items = await this.listWorkspaceItems();
+    const existing = items.find((current) => current.id === validated.id);
+    if (existing?.capture !== 'automatic' && existing) return;
+    const now = new Date().toISOString();
+    const next = {
+      ...validated,
+      capture: 'automatic' as const,
+      ...(existing?.createdAt ? { createdAt: existing.createdAt } : {}),
+      updatedAt: now,
+    };
+    await this.store.set(
+      MEMORY_KEYS.workspace,
+      [next, ...items.filter((current) => current.id !== validated.id)].slice(0, 500),
     );
   }
 

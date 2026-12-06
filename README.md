@@ -2,9 +2,11 @@
 
 Intellect is an open-source, local-first AI productivity assistant for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**—then helps keep the next step in view.
 
-Version 0.9.3 adds the invisible automatic-awareness layer and a loopback-only Mac–Chrome bridge to the Granola-style native macOS intelligence desk. Relevant pages can show one small anchored signal while quiet pages stay empty; high-confidence signals can also become local, reviewable notes. When both pieces are open, the browser can hand the current extracted tab to the Mac desk locally, where it becomes the next source for analysis and conversation.
+Version 0.9.4 adds physical, source-backed notes to the invisible automatic-awareness layer. Relevant pages can show one small anchored signal while quiet pages stay empty; high-confidence signals can now land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. The loopback-only Mac–Chrome bridge remains available for the Granola-style native macOS intelligence desk.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
+
+Intellect is intentionally persona-neutral: it is for startup professionals, founders, chiefs of staff, GTM teams, researchers, and students—not a GTM-only tool.
 
 ## What is working
 
@@ -20,7 +22,7 @@ Version 0.9.3 adds the invisible automatic-awareness layer and a loopback-only M
 - One-click setup choices for Gemini's free tier, OpenRouter free routes, or fully local Ollama. Every user supplies their own access, so the open-source project does not carry a shared model bill.
 - Quiet, Assist, and Focus attention modes; Quiet leaves the page clean and keeps a recap only.
 - Deterministic local relevance before any optional model call, including a valid “nothing needs you here” result.
-- Natural-language onboarding, editable confirmed profile, saved insights, optional quiet memory notes, reviewable memory proposals, export, and complete deletion. Quiet notes stay local and never become confirmed profile context without approval.
+- Natural-language onboarding, editable confirmed profile, saved insights, optional quiet memory notes in the **Next steps** inbox, reviewable memory proposals, export, and complete deletion. An automatic note includes a summary, why it matters, possible help or risk, and its source passage. Quiet notes stay local and never become confirmed profile context without approval.
 - Keyless local action planning with allowlisted tools for source opening, web research, email drafts, and calendar drafts.
 - A review checkpoint before account drafts, plus a visible local action history. Sending, purchasing, publishing, deleting, and account changes are not exposed as tools.
 
@@ -57,13 +59,13 @@ Until the Chrome Web Store listing is published:
 
 Start with the [guided Chrome install page](https://anthonye4259.github.io/intellect/install.html), or follow these steps:
 
-1. Download and unzip `intellectbrowser-extension-0.9.3-chrome.zip` from the latest GitHub release.
+1. Download and unzip `intellectbrowser-extension-0.9.4-chrome.zip` from the latest GitHub release.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
 3. Pin Intellect, enter one sentence about what matters to you, choose **Save & enable awareness**, and approve Chrome’s one-time website-access prompt.
 
 No Terminal, account, model download, or API key is needed. Store publication will reduce this to one click.
 
-Quiet memory is optional. After automatic awareness is enabled, open Privacy in the extension settings and turn on **Quiet memory** if you want high-confidence relevant pages kept as local source-backed notes. Chat, email, and other conversation domains are excluded from automatic memory capture by default.
+Quiet memory is optional. After automatic awareness is enabled, open Privacy in the extension settings and turn on **Quiet memory** if you want high-confidence relevant pages written as physical, source-backed notes in **Next steps**. Chat, email, and other conversation domains are excluded from automatic memory capture by default.
 
 For a copy-paste checklist, see [Install Intellect on a laptop](docs/INSTALL_LAPTOP.md).
 
