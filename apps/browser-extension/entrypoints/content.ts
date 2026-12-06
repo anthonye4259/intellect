@@ -526,6 +526,12 @@ export default defineContentScript({
         text-decoration: underline 2px rgba(0, 113, 227, .82);
         text-underline-offset: 3px;
       }
+      ::highlight(intellect-contact) {
+        color: inherit;
+        background-color: rgba(125, 95, 255, .12);
+        text-decoration: underline 2px rgba(125, 95, 255, .60);
+        text-underline-offset: 3px;
+      }
     `;
     (document.head || document.documentElement).append(pageHighlightStyle);
 
@@ -773,6 +779,7 @@ export default defineContentScript({
       cssRegistry?.delete('intellect-relevant');
       cssRegistry?.delete('intellect-citation');
       cssRegistry?.delete('intellect-selection');
+      cssRegistry?.delete('intellect-contact');
       if (citationFlashTimer) window.clearTimeout(citationFlashTimer);
       document.querySelectorAll<HTMLElement>('[data-intellect-highlight]').forEach((element) => {
         delete element.dataset.intellectHighlight;
@@ -786,6 +793,11 @@ export default defineContentScript({
       });
       document.querySelectorAll<HTMLElement>('[data-intellect-selection]').forEach((element) => {
         delete element.dataset.intellectSelection;
+        element.style.removeProperty('background-image');
+        element.style.removeProperty('border-radius');
+      });
+      document.querySelectorAll<HTMLElement>('[data-intellect-contact]').forEach((element) => {
+        delete element.dataset.intellectContact;
         element.style.removeProperty('background-image');
         element.style.removeProperty('border-radius');
       });
@@ -845,6 +857,7 @@ export default defineContentScript({
       }).highlights;
       const supportsExactHighlights = Boolean(HighlightConstructor && cssRegistry);
       const highlightLimit = settings.attentionMode === 'focus' ? 4 : 2;
+      const contactRanges: Range[] = [];
       for (const highlight of result.highlights.slice(0, highlightLimit)) {
         const passage = byId.get(highlight.passageId);
         if (!passage) continue;
@@ -884,8 +897,32 @@ export default defineContentScript({
         }
       }
 
+      // Contact recommendations stay quiet: mark only the exact evidence
+      // passage, without adding another page-level marker or overlay.
+      for (const suggestion of result.contactSuggestions?.slice(0, 3) ?? []) {
+        const passage = byId.get(suggestion.passageId);
+        if (!passage) continue;
+        const element = document.querySelector<HTMLElement>(passage.selector);
+        if (!element || element.closest('[data-intellect-root]')) continue;
+        const range = rangeForQuote(element, suggestion.sourceQuote);
+        if (range && supportsExactHighlights) {
+          contactRanges.push(range);
+        } else {
+          element.dataset.intellectContact = 'true';
+          element.style.setProperty(
+            'background-image',
+            'linear-gradient(180deg, transparent 72%, rgba(125, 95, 255, .22) 72%)',
+            'important',
+          );
+          element.style.setProperty('border-radius', '3px', 'important');
+        }
+      }
+
       if (ranges.length > 0 && HighlightConstructor && cssRegistry) {
         cssRegistry.set('intellect-relevant', new HighlightConstructor(...ranges));
+      }
+      if (contactRanges.length > 0 && HighlightConstructor && cssRegistry) {
+        cssRegistry.set('intellect-contact', new HighlightConstructor(...contactRanges));
       }
       positionMarkers();
     };
