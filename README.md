@@ -2,7 +2,7 @@
 
 Intellect is an open-source, local-first AI productivity assistant for the web, laptop, and phone. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**—then helps keep the next step in view.
 
-Version 0.9.5 adds a user-approved **Send to Apple Notes** action through the native Mac companion. Relevant pages can show one small anchored signal while quiet pages stay empty; high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. A user can send any note to Apple Notes after confirming in the Mac app.
+Version 0.9.5 focuses on a simple Chrome-first workflow: relevant pages can show one small anchored signal while quiet pages stay empty, and high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, and the exact source. Notes can be edited, copied, or kept entirely local.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 
@@ -72,6 +72,8 @@ For a copy-paste checklist, see [Install Intellect on a laptop](docs/INSTALL_LAP
 If you do not want to install an extension, use the [no-extension bookmarklet](docs/NO_EXTENSION.md) for one-click manual page analysis. Automatic tab awareness and in-page highlights require the extension because Chrome does not let a normal website inspect or draw over other tabs.
 
 ### macOS companion
+
+The Chrome Web Store distribution does not require this companion. It remains open-source for contributors who want a native menu-bar build, but Chrome users can ignore this section.
 
 1. Open the latest `Intellect-*-macOS.dmg` from the GitHub release.
 2. Drag **Intellect** to Applications. Tagged releases are signed and notarized; local builds may require Control-click → **Open** the first time.

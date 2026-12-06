@@ -1,7 +1,6 @@
 export type ConnectorId =
   | 'gmail'
   | 'google-calendar'
-  | 'apple-notes'
   | 'apple-reminders'
   | 'apple-calendar'
   | 'notion'
@@ -44,14 +43,6 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     capabilities: ['Draft event'],
     availability: 'available',
     homeUrl: 'https://calendar.google.com/',
-  },
-  {
-    id: 'apple-notes',
-    name: 'Apple Notes',
-    group: 'notes',
-    description: 'Send a reviewed note through the Mac companion; confirm it in Apple Notes.',
-    capabilities: ['Create note'],
-    availability: 'available',
   },
   {
     id: 'apple-reminders',
