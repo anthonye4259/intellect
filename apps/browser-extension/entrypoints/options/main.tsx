@@ -1286,7 +1286,7 @@ function App() {
               </div>
               <div className="card-footer"><span>Revoking also disconnects model-provider origins until you test or save them again.</span><Button variant="danger" disabled={privacyBusy !== undefined} onClick={revokeSiteAccess}>{privacyBusy === 'revoke' ? 'Revoking…' : 'Revoke optional access'}</Button></div>
             </Card>
-            <div className="privacy-principles"><div><span>01</span><strong>Local first</strong><p>Extraction, redaction, memory, and relevance run in your browser.</p></div><div><span>02</span><strong>Visible analysis</strong><p>The panel shows which provider ran and whether content was redacted.</p></div><div><span>03</span><strong>No silent memory</strong><p>Inferences never become confirmed profile data without your approval.</p></div></div>
+            <div className="privacy-principles"><div><span>01</span><strong>Local first</strong><p>Extraction, redaction, memory, and relevance run in your browser.</p></div><div><span>02</span><strong>Visible analysis</strong><p>The panel shows which provider ran and whether content was redacted.</p></div><div><span>03</span><strong>Reviewable memory</strong><p>Quiet notes stay local; inferences never become confirmed profile data without your approval.</p></div></div>
           </section>
         )}
 

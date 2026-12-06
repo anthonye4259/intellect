@@ -18,6 +18,8 @@ export interface AppSettings {
   /** True after the user has saved the automatic-analysis preference. */
   autoAnalyzeConfigured: boolean;
   automaticMemoryEnabled: boolean;
+  /** True after the user has explicitly saved the quiet-memory preference. */
+  automaticMemoryConfigured: boolean;
   passiveHighlights: boolean;
   desktopBridgeEnabled: boolean;
   recapNotificationsEnabled: boolean;
@@ -99,7 +101,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   // and the launcher stays hidden until there is something useful to show.
   autoAnalyze: true,
   autoAnalyzeConfigured: false,
-  automaticMemoryEnabled: false,
+  // Quiet memory is local, source-backed, and guarded by high-confidence
+  // relevance plus a denylist for conversation/account domains. It starts on
+  // so the core product promise works without another setup screen.
+  automaticMemoryEnabled: true,
+  automaticMemoryConfigured: false,
   passiveHighlights: true,
   desktopBridgeEnabled: false,
   recapNotificationsEnabled: false,
@@ -178,6 +184,9 @@ export function normalizeSettings(stored: unknown): AppSettings {
   const autoAnalyzeConfigured = typeof candidate.autoAnalyzeConfigured === 'boolean'
     ? candidate.autoAnalyzeConfigured
     : false;
+  const automaticMemoryConfigured = typeof candidate.automaticMemoryConfigured === 'boolean'
+    ? candidate.automaticMemoryConfigured
+    : false;
   return {
     ...DEFAULT_SETTINGS,
     version: 2,
@@ -187,7 +196,10 @@ export function normalizeSettings(stored: unknown): AppSettings {
       ? candidate.autoAnalyze
       : DEFAULT_SETTINGS.autoAnalyze,
     autoAnalyzeConfigured,
-    automaticMemoryEnabled: typeof candidate.automaticMemoryEnabled === 'boolean' ? candidate.automaticMemoryEnabled : DEFAULT_SETTINGS.automaticMemoryEnabled,
+    automaticMemoryEnabled: automaticMemoryConfigured && typeof candidate.automaticMemoryEnabled === 'boolean'
+      ? candidate.automaticMemoryEnabled
+      : DEFAULT_SETTINGS.automaticMemoryEnabled,
+    automaticMemoryConfigured,
     passiveHighlights: typeof candidate.passiveHighlights === 'boolean' ? candidate.passiveHighlights : DEFAULT_SETTINGS.passiveHighlights,
     desktopBridgeEnabled: typeof candidate.desktopBridgeEnabled === 'boolean' ? candidate.desktopBridgeEnabled : DEFAULT_SETTINGS.desktopBridgeEnabled,
     recapNotificationsEnabled: typeof candidate.recapNotificationsEnabled === 'boolean' ? candidate.recapNotificationsEnabled : DEFAULT_SETTINGS.recapNotificationsEnabled,
@@ -225,7 +237,11 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
   // Any explicit save is a user acknowledgement of the current automatic
   // analysis choice. This prevents future migrations from overriding a
   // deliberate off switch.
-  const sanitized = normalizeSettings({ ...settings, autoAnalyzeConfigured: true });
+  const sanitized = normalizeSettings({
+    ...settings,
+    autoAnalyzeConfigured: true,
+    automaticMemoryConfigured: true,
+  });
   await chrome.storage.local.set({ [SETTINGS_KEY]: sanitized });
 }
 

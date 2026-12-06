@@ -6,6 +6,9 @@ describe('browser settings persistence', () => {
     expect(DEFAULT_SETTINGS.autoAnalyze).toBe(true);
     expect(normalizeSettings({ autoAnalyze: false }).autoAnalyze).toBe(true);
     expect(normalizeSettings({ autoAnalyze: false, autoAnalyzeConfigured: true }).autoAnalyze).toBe(false);
+    expect(DEFAULT_SETTINGS.automaticMemoryEnabled).toBe(true);
+    expect(normalizeSettings({ automaticMemoryEnabled: false }).automaticMemoryEnabled).toBe(true);
+    expect(normalizeSettings({ automaticMemoryEnabled: false, automaticMemoryConfigured: true }).automaticMemoryEnabled).toBe(false);
   });
 
   it('falls back safely when stored settings are malformed', () => {
