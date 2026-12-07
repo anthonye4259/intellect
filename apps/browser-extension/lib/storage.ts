@@ -112,7 +112,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyDigestEnabled: false,
   recapCadence: 'daily',
   attentionMode: 'assist',
-  activeProvider: 'ollama',
+  // v1 requires users to connect their own cloud API key before automatic
+  // awareness. Ollama remains in the internal provider type for compatibility
+  // with older data, but is no longer the default or a selectable route.
+  activeProvider: 'openai',
   providerSettings: structuredClone(DEFAULT_PROVIDERS),
   relevanceThreshold: 28,
   maxModelCallsPerDay: 30,
@@ -187,6 +190,8 @@ export function normalizeSettings(stored: unknown): AppSettings {
   const automaticMemoryConfigured = typeof candidate.automaticMemoryConfigured === 'boolean'
     ? candidate.automaticMemoryConfigured
     : false;
+  const requestedProvider = isProviderId(candidate.activeProvider) ? candidate.activeProvider : DEFAULT_SETTINGS.activeProvider;
+  const activeProvider = requestedProvider === 'ollama' ? DEFAULT_SETTINGS.activeProvider : requestedProvider;
   return {
     ...DEFAULT_SETTINGS,
     version: 2,
@@ -206,7 +211,7 @@ export function normalizeSettings(stored: unknown): AppSettings {
     dailyDigestEnabled: typeof candidate.dailyDigestEnabled === 'boolean' ? candidate.dailyDigestEnabled : DEFAULT_SETTINGS.dailyDigestEnabled,
     recapCadence: RECAP_CADENCES.includes(candidate.recapCadence as (typeof RECAP_CADENCES)[number]) ? candidate.recapCadence as AppSettings['recapCadence'] : DEFAULT_SETTINGS.recapCadence,
     attentionMode: ATTENTION_MODES.includes(candidate.attentionMode as (typeof ATTENTION_MODES)[number]) ? candidate.attentionMode as AppSettings['attentionMode'] : DEFAULT_SETTINGS.attentionMode,
-    activeProvider: isProviderId(candidate.activeProvider) ? candidate.activeProvider : DEFAULT_SETTINGS.activeProvider,
+    activeProvider,
     providerSettings: {
       ollama: { ...DEFAULT_PROVIDERS.ollama, ...providerPatch(storedProviders.ollama) },
       openai: { ...DEFAULT_PROVIDERS.openai, ...providerPatch(storedProviders.openai) },

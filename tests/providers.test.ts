@@ -89,12 +89,12 @@ describe('provider request contracts', () => {
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('GET');
   });
 
-  it('accepts the OpenRouter free router after checking the provider', async () => {
+  it('accepts an OpenRouter router after checking the provider', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: [] }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
     const response = await createModelProvider(settings({ id: 'openrouter', model: 'openrouter/free' })).healthCheck();
-    expect(response).toEqual({ ok: true, message: 'OpenRouter is connected. The free model router is ready.' });
+    expect(response).toEqual({ ok: true, message: 'OpenRouter is connected.' });
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 

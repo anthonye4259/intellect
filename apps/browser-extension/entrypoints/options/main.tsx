@@ -52,19 +52,14 @@ const PROVIDER_LABELS: Record<ProviderId, string> = {
   ollama: 'Ollama · local',
   openai: 'OpenAI',
   anthropic: 'Anthropic',
-  gemini: 'Google Gemini · free tier',
-  openrouter: 'OpenRouter · free models',
+  gemini: 'Google Gemini',
+  openrouter: 'OpenRouter',
 };
 
-const FREE_CHAT_OPTIONS: Array<{
-  id: 'gemini' | 'openrouter' | 'ollama';
-  title: string;
-  description: string;
-}> = [
-  { id: 'gemini', title: 'Gemini Free', description: 'Easiest setup · strong simple explanations' },
-  { id: 'openrouter', title: 'OpenRouter Free', description: 'Rotating free models · daily limits' },
-  { id: 'ollama', title: 'Ollama Private', description: 'Unlimited on your computer · no cloud' },
-];
+// v1 requires every user to bring a cloud API key. Keep Ollama in the
+// provider type for backwards-compatible storage, but do not expose it as a
+// selectable route in the product UI.
+const API_KEY_PROVIDER_IDS: ProviderId[] = ['openai', 'anthropic', 'gemini', 'openrouter'];
 
 const MEMORY_CATEGORIES: Array<{ value: MemoryRecord['category']; label: string }> = [
   { value: 'interest', label: 'Interest' },
@@ -395,9 +390,7 @@ function App() {
       // finish that setup here instead of making people hunt for a second
       // "enable" button later.
       const currentSettings = await getSettings();
-      const modelConfigured = currentSettings.activeProvider === 'ollama'
-        ? currentSettings.providerSettings.ollama.enabled
-        : await hasProviderKey(currentSettings.activeProvider);
+      const modelConfigured = await hasProviderKey(currentSettings.activeProvider);
       if (currentSettings.autoAnalyze && modelConfigured && currentSettings.siteAccess.mode === 'manual') {
         const automaticSettings = await enableBrowserAwareness(currentSettings);
         if (automaticSettings) {
@@ -429,28 +422,6 @@ function App() {
     }));
   };
 
-  const selectFreeChatProvider = (id: 'gemini' | 'openrouter' | 'ollama') => {
-    setSettings((current) => ({
-      ...current,
-      activeProvider: id,
-      providerSettings: {
-        ...current.providerSettings,
-        [id]: {
-          ...current.providerSettings[id],
-          model: DEFAULT_SETTINGS.providerSettings[id].model,
-          baseUrl: DEFAULT_SETTINGS.providerSettings[id].baseUrl,
-          enabled: true,
-        },
-      },
-    }));
-    setNotice({
-      tone: 'neutral',
-      text: id === 'ollama'
-        ? 'Ollama selected. Install the model shown below, then save and test.'
-        : `${id === 'gemini' ? 'Gemini Free' : 'OpenRouter Free'} selected. Create your own free key, paste it below, then save.`,
-    });
-  };
-
   const saveIntelligence = async (): Promise<boolean> => {
     if (intelligenceSaving) return false;
     const model = activeProvider.model.trim();
@@ -467,11 +438,13 @@ function App() {
     }
     const bounded = (value: number, minimum: number, maximum: number, fallback: number) => Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback;
     const firstAutomaticSetup = !settings.autoAnalyzeConfigured;
-    const hasSavedProviderKey = settings.activeProvider !== 'ollama' && (
-      apiKey.trim().length > 0 || keyConfigured
-    );
-    if (settings.activeProvider !== 'ollama' && activeProvider.enabled && !hasSavedProviderKey) {
-      setNotice({ tone: 'error', text: 'Add an API key before enabling this provider. Choose Ollama if you want a keyless local model.' });
+    if (!API_KEY_PROVIDER_IDS.includes(settings.activeProvider)) {
+      setNotice({ tone: 'error', text: 'Choose a supported provider that uses your own API key.' });
+      return false;
+    }
+    const hasSavedProviderKey = apiKey.trim().length > 0 || keyConfigured;
+    if (!hasSavedProviderKey) {
+      setNotice({ tone: 'error', text: 'Add your API key before saving model setup.' });
       return false;
     }
     setIntelligenceSaving(true);
@@ -504,23 +477,18 @@ function App() {
         : true;
       const settingsToSave = recapPermissionGranted ? next : { ...next, recapNotificationsEnabled: false, dailyDigestEnabled: false };
       await saveSettings(settingsToSave);
-      if (settings.activeProvider !== 'ollama') {
-        if (apiKey.trim()) {
-          await saveProviderKey(settings.activeProvider, apiKey, rememberKey);
-          setApiKey('');
-          setKeyConfigured(true);
-        } else {
-          await setProviderKeyPersistence(settings.activeProvider, rememberKey);
-        }
+      if (apiKey.trim()) {
+        await saveProviderKey(settings.activeProvider, apiKey, rememberKey);
+        setApiKey('');
+        setKeyConfigured(true);
+      } else {
+        await setProviderKeyPersistence(settings.activeProvider, rememberKey);
       }
       await clearAnalysisCache();
       let saved = await getSettings();
       // If the first setup step was the model card rather than the profile,
       // use this save click for Chrome's one-time ordinary-tab approval too.
-      const savedProvider = saved.providerSettings[saved.activeProvider];
-      const modelConfigured = saved.activeProvider === 'ollama'
-        ? savedProvider.enabled
-        : await hasProviderKey(saved.activeProvider);
+      const modelConfigured = await hasProviderKey(saved.activeProvider);
       if (firstAutomaticSetup && saved.autoAnalyze && modelConfigured && saved.siteAccess.mode === 'manual') {
         const automaticSettings = await enableBrowserAwareness(saved);
         if (automaticSettings) saved = automaticSettings;
@@ -1043,9 +1011,7 @@ function App() {
     if (privacyBusy) return;
     setPrivacyBusy('enable');
     try {
-      const modelConfigured = settings.activeProvider === 'ollama'
-        ? settings.providerSettings.ollama.enabled
-        : await hasProviderKey(settings.activeProvider);
+      const modelConfigured = await hasProviderKey(settings.activeProvider);
       if (!modelConfigured) {
         setNotice({ tone: 'error', text: 'Connect an AI model before enabling automatic awareness. Manual, one-tab analysis remains available.' });
         return;
@@ -1204,43 +1170,31 @@ function App() {
 
         {tab === 'intelligence' && (
           <section>
-            <div className="page-heading"><div><p className="eyebrow">Model routing</p><h1>Connect one model for deeper AI.</h1><p>Local relevance and source highlights work immediately. Chat, jargon explanations, and deeper summaries require a connected model.</p></div><Button disabled={intelligenceSaving} onClick={saveIntelligence}>{intelligenceSaving ? 'Saving…' : 'Save settings'}</Button></div>
+            <div className="page-heading"><div><p className="eyebrow">Model routing</p><h1>Connect your AI model.</h1><p>Bring one API key. Intellect uses it for automatic awareness, chat, jargon explanations, and deeper summaries.</p></div><Button disabled={intelligenceSaving} onClick={saveIntelligence}>{intelligenceSaving ? 'Saving…' : 'Save settings'}</Button></div>
             <Card className="instant-card">
-              <div className="card-heading"><div><h2>Instant local analysis</h2><p>This is always available and is the default first-run experience.</p></div><span className="status-pill ready">Ready</span></div>
-              <p>Intellect extracts the page, compares it with your profile, finds the strongest connections, and grounds every highlight in exact page text—all inside Chrome.</p>
+              <div className="card-heading"><div><h2>Source-first analysis</h2><p>Intellect checks the page locally before it uses your connected model.</p></div><span className="status-pill ready">Ready</span></div>
+              <p>Extraction, privacy filtering, and source matching happen inside Chrome. A user-owned API key is required before the extension can run automatic awareness or model-written explanations.</p>
             </Card>
             <Card>
-              <div className="card-heading"><div><h2>Connect your AI model</h2><p>Every user supplies their own access. Cloud providers require an API key; Ollama is the keyless local option.</p></div><span className={`status-pill ${activeProvider.enabled && (settings.activeProvider === 'ollama' || keyConfigured) ? 'ready' : ''}`}>{activeProvider.enabled && (settings.activeProvider === 'ollama' || keyConfigured) ? 'Connected' : 'Needs setup'}</span></div>
-              <div className="provider-grid">
-                {FREE_CHAT_OPTIONS.map((option) => (
-                  <button key={option.id} disabled={intelligenceSaving} className={`provider-card ${settings.activeProvider === option.id ? 'selected' : ''}`} onClick={() => selectFreeChatProvider(option.id)}>
-                    <span className="provider-icon">{option.id === 'ollama' ? '⌂' : '◇'}</span><strong>{option.title}</strong><small>{option.description}</small>
-                  </button>
-                ))}
-              </div>
-              <p className="field-hint">Gemini’s free tier may use submitted content to improve Google products. Choose Ollama when content must remain entirely on the computer.</p>
+              <div className="card-heading"><div><h2>Bring your own API key</h2><p>Every user supplies their own provider access. Intellect never ships a shared key or inference bill.</p></div><span className={`status-pill ${activeProvider.enabled && keyConfigured ? 'ready' : ''}`}>{activeProvider.enabled && keyConfigured ? 'Connected' : 'Needs setup'}</span></div>
             </Card>
             <div className="provider-grid">
-              {(Object.keys(PROVIDER_LABELS) as ProviderId[]).map((id) => (
+              {API_KEY_PROVIDER_IDS.map((id) => (
                 <button key={id} disabled={intelligenceSaving} className={`provider-card ${settings.activeProvider === id ? 'selected' : ''}`} onClick={() => setSettings((current) => ({ ...current, activeProvider: id }))}>
-                  <span className="provider-icon">{id === 'ollama' ? '⌂' : '◇'}</span><strong>{PROVIDER_LABELS[id]}</strong><small>{id === 'ollama' ? 'Free · private · on-device' : id === 'gemini' ? 'Free tier · user-owned key' : id === 'openrouter' ? 'Free routes · user-owned key' : 'Optional · bring your own key'}</small>
+                  <span className="provider-icon">◇</span><strong>{PROVIDER_LABELS[id]}</strong><small>User-owned API key</small>
                 </button>
               ))}
             </div>
             <Card>
-              <div className="card-heading"><div><h2>{PROVIDER_LABELS[settings.activeProvider]}</h2><p>{settings.activeProvider === 'ollama' ? 'Keyless local explanations. Ollama must be running on this computer.' : `An API key is required. It is ${rememberKey ? 'stored in browser local storage' : 'kept only for this browser session'} when you save it.`}</p></div><span className={`status-pill ${activeProvider.enabled && (settings.activeProvider === 'ollama' || keyConfigured) ? 'ready' : ''}`}>{!activeProvider.enabled ? 'Not enabled' : settings.activeProvider === 'ollama' ? 'Enabled' : keyConfigured ? 'Key configured' : 'Needs key'}</span></div>
+              <div className="card-heading"><div><h2>{PROVIDER_LABELS[settings.activeProvider]}</h2><p>An API key is required. It is {rememberKey ? 'stored in browser local storage' : 'kept only for this browser session'} when you save it.</p></div><span className={`status-pill ${activeProvider.enabled && keyConfigured ? 'ready' : ''}`}>{!activeProvider.enabled ? 'Not enabled' : keyConfigured ? 'Key configured' : 'Needs key'}</span></div>
               <div className="form-grid compact">
                 <Field label="Model"><input value={activeProvider.model} onChange={(event) => updateProvider({ model: event.target.value })} /></Field>
                 <Field label="Base URL"><input value={activeProvider.baseUrl} onChange={(event) => updateProvider({ baseUrl: event.target.value })} /></Field>
               </div>
-              {settings.activeProvider === 'ollama' ? <div className="command-box"><code>ollama pull {activeProvider.model}</code><span>then keep Ollama running</span></div> : <>
-                {settings.activeProvider === 'gemini' && <p className="field-hint"><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Create a free Gemini API key ↗</a></p>}
-                {settings.activeProvider === 'openrouter' && <p className="field-hint"><a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">Create a free OpenRouter API key ↗</a></p>}
-                <Field label={keyConfigured ? 'Replace API key' : 'API key'} hint="The key is never included in exports or logs."><input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={keyConfigured ? 'A key is already configured' : 'Paste a provider key'} /></Field>
-                <Toggle checked={rememberKey} onChange={setRememberKey} label="Remember this key" description="Opt in to browser-local persistence. Leave off to forget it when Chrome closes." />
-              </>}
-              <Toggle checked={activeProvider.enabled} onChange={(enabled) => updateProvider({ enabled })} label="Use this provider for chat and deeper analysis" description={settings.activeProvider === 'ollama' ? 'Ollama uses no API key. Keep it running when you analyze.' : 'An API key is required before this provider can be enabled.'} />
-              <div className="card-footer"><span>Automatic analysis sends content only after local relevance passes. Chat sends page context when you ask.</span><div className="heading-actions">{settings.activeProvider !== 'ollama' && keyConfigured && <Button variant="secondary" disabled={intelligenceSaving} onClick={() => void forgetProviderKey()}>Forget key</Button>}<Button variant="secondary" disabled={intelligenceSaving} onClick={testProvider}>{intelligenceSaving ? 'Saving…' : 'Test connection'}</Button></div></div>
+              <Field label={keyConfigured ? 'Replace API key' : 'API key'} hint="Required. The key is never included in exports or logs."><input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={keyConfigured ? 'A key is already configured' : 'Paste a provider key'} /></Field>
+              <Toggle checked={rememberKey} onChange={setRememberKey} label="Remember this key" description="Opt in to browser-local persistence. Leave off to forget it when Chrome closes." />
+              <Toggle checked={activeProvider.enabled} onChange={(enabled) => updateProvider({ enabled })} label="Use this provider for chat and deeper analysis" description="Your API key is required before this provider can be enabled." />
+              <div className="card-footer"><span>Automatic analysis sends content only after local relevance passes. Chat sends page context when you ask.</span><div className="heading-actions">{keyConfigured && <Button variant="secondary" disabled={intelligenceSaving} onClick={() => void forgetProviderKey()}>Forget key</Button>}<Button variant="secondary" disabled={intelligenceSaving} onClick={testProvider}>{intelligenceSaving ? 'Saving…' : 'Test connection'}</Button></div></div>
             </Card>
             <Card>
               <h2>Attention and cost controls</h2>

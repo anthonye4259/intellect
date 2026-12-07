@@ -1,10 +1,10 @@
 # Configuration examples
 
-## Private local default
+## API-key-backed default
 
 ```json
 {
-  "activeProvider": "ollama",
+  "activeProvider": "openai",
   "autoAnalyze": true,
   "relevanceThreshold": 28,
   "siteAccess": {
@@ -20,7 +20,7 @@
 
 ```json
 {
-  "activeProvider": "ollama",
+  "activeProvider": "openai",
   "autoAnalyze": true,
   "relevanceThreshold": 35,
   "siteAccess": {

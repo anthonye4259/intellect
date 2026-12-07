@@ -429,9 +429,7 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
   }
 
   const providerSettings = await getProviderSettings(settings.activeProvider);
-  const provider = providerSettings.enabled && (
-    providerSettings.id === 'ollama' || Boolean(providerSettings.apiKey?.trim())
-  )
+  const provider = providerSettings.enabled && Boolean(providerSettings.apiKey?.trim())
     ? createModelProvider(providerSettings)
     : undefined;
 
@@ -442,10 +440,10 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
     if (!mayAnalyzeUrl(request.context.url, settings.siteAccess, 'manual')) {
       return { ok: false, error: 'This site is blocked in privacy settings.', code: 'SITE_NOT_ALLOWED' };
     }
-    if (!provider || (providerSettings.id !== 'ollama' && !providerSettings.apiKey)) {
+    if (!provider || !providerSettings.apiKey) {
       return {
         ok: false,
-        error: 'Connect Gemini Free, OpenRouter Free, or Ollama in Intelligence settings to start a conversation.',
+        error: 'Connect an AI provider and API key in Intelligence settings to start a conversation.',
         code: 'MODEL_REQUIRED',
       };
     }
@@ -454,7 +452,7 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
       if (usage.calls >= settings.maxModelCallsPerDay) {
         return {
           ok: false,
-          error: `Daily model-call limit reached (${settings.maxModelCallsPerDay}). Increase it in settings or switch to Ollama.`,
+          error: `Daily model-call limit reached (${settings.maxModelCallsPerDay}). Increase it in settings or try again tomorrow.`,
           code: 'DAILY_LIMIT',
         };
       }
@@ -500,7 +498,7 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
     if (!mayAnalyzeUrl(request.url, settings.siteAccess, 'manual')) {
       return { ok: false, error: 'This site is blocked in privacy settings.', code: 'SITE_NOT_ALLOWED' };
     }
-    if (providerSettings.id !== 'ollama' && provider) {
+    if (provider) {
       const usage = await getDailyUsage();
       if (usage.calls >= settings.maxModelCallsPerDay) {
         return {
@@ -516,7 +514,7 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
       profile,
       provider,
     );
-    if (!explanation.warning && provider && providerSettings.id !== 'ollama') await recordUsage();
+    if (!explanation.warning && provider) await recordUsage();
     return { ok: true, explanation };
   }
 
@@ -551,7 +549,7 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
     if (usage.calls >= settings.maxModelCallsPerDay) {
       return {
         ok: false,
-        error: `Daily cloud-model limit reached (${settings.maxModelCallsPerDay}). Local relevance still runs when you switch to Ollama.`,
+        error: `Daily model-call limit reached (${settings.maxModelCallsPerDay}). Local relevance remains available for manual analysis.`,
         code: 'DAILY_LIMIT',
       };
     }
@@ -580,7 +578,7 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
       ].filter((value, index, values) => values.indexOf(value) === index).slice(0, 8);
     })(),
   });
-  if (analysis.provider.used && providerSettings.id !== 'ollama') {
+  if (analysis.provider.used && provider) {
     await recordUsage(analysis.provider.inputTokens ?? 0, analysis.provider.outputTokens ?? 0);
   }
   if (!analysis.provider.warning) await setCachedAnalysis(cacheKey, analysis);

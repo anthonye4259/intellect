@@ -26,7 +26,7 @@ Use Intellect to:
 • Plan safe next steps such as opening the source, researching a topic, or preparing an email or calendar draft for your review
 • Pause awareness, block sites, export your memory, or delete everything at any time
 
-Intellect works immediately without an account, API key, or required AI model. Its local relevance engine, highlights, summaries, memory, and guarded action plans run in your browser. Optional user-owned Gemini, OpenRouter, Ollama, OpenAI-compatible, or Anthropic connections can provide deeper conversation; Intellect never bundles a shared provider key.
+Intellect works without an account, but requires a user-owned API key before automatic awareness, model-written summaries, or conversation can start. Its local extraction, privacy filtering, source matching, memory, and guarded action plans run in your browser. Users can connect OpenAI-compatible, Anthropic, Gemini, or OpenRouter models; Intellect never bundles a shared provider key.
 
 You choose when Intellect can read ordinary web pages. Manual analysis uses temporary access to the current tab. Automatic awareness asks once for optional site access, can be paused, and does not run on incognito windows, Chrome internal pages, extension pages, or protected browser content.
 
@@ -43,7 +43,7 @@ Intellect does not sell data, show advertising, or silently send, publish, purch
 ## Assets
 
 - **Store icon:** `apps/browser-extension/public/icons/icon-128.png`
-- **Screenshots:** upload the five ready-to-use 1280×800 RGB PNGs in `docs/store-assets/` (highlight, feed awareness, memory, next steps, and free model routing). They show the Intellect product loop—not the Chrome Web Store dashboard.
+- **Screenshots:** upload the five ready-to-use 1280×800 RGB PNGs in `docs/store-assets/` (highlight, feed awareness, memory, next steps, and private model routing). They show the Intellect product loop—not the Chrome Web Store dashboard.
 - **Small promo tile:** optional for the first submission.
 - **Marquee tile and YouTube video:** optional.
 

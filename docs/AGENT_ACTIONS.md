@@ -1,6 +1,6 @@
 # Guarded agent actions
 
-Intellect v0.5 adds an action loop that works without an API key:
+Intellect v1 adds an action loop that runs only after the user has connected their own API key:
 
 1. An insight is converted into typed proposals by the local planner.
 2. Every proposal is validated against the fixed tool registry.

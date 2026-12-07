@@ -590,7 +590,7 @@ export default defineContentScript({
           ).join('')}</div>`
           : '';
         const setup = message.errorCode === 'MODEL_REQUIRED'
-          ? '<div class="ia-row"><button class="ia-button ia-chat-setup" type="button">Connect a free model</button></div>'
+          ? '<div class="ia-row"><button class="ia-button ia-chat-setup" type="button">Connect an AI model</button></div>'
           : '';
         const meta = message.role === 'assistant' && message.provider
           ? `<div class="ia-chat-meta">${escapeHtml(message.provider)}${message.warning ? ` · ${escapeHtml(message.warning)}` : ''}</div>`
@@ -1180,7 +1180,13 @@ export default defineContentScript({
         renderChatThread();
         return;
       }
-      body.innerHTML = `<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">!</div><h2>Couldn’t analyze this page</h2><p>${escapeHtml(message)}</p><div class="ia-row" style="justify-content:center"><button class="ia-button secondary ia-refresh">Try again</button></div></div></div>`;
+      const setup = code === 'MODEL_REQUIRED'
+        ? '<button class="ia-button secondary ia-model-setup">Connect your API key</button>'
+        : '<button class="ia-button secondary ia-refresh">Try again</button>';
+      body.innerHTML = `<div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">!</div><h2>${code === 'MODEL_REQUIRED' ? 'Connect your AI model' : 'Couldn’t analyze this page'}</h2><p>${escapeHtml(message)}</p><div class="ia-row" style="justify-content:center">${setup}</div></div></div>`;
+      body.querySelector<HTMLButtonElement>('.ia-model-setup')?.addEventListener('click', () => {
+        void chrome.runtime.openOptionsPage();
+      });
       bindResultActions(analysis ?? ({ insights: [] } as unknown as AnalysisResult));
       renderChatThread();
     };

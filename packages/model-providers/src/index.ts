@@ -36,13 +36,13 @@ export const DEFAULT_PROVIDERS: Record<ProviderId, ProviderSettings> = {
     id: 'ollama',
     model: 'qwen3.5:4b',
     baseUrl: 'http://localhost:11434',
-    // The extension is useful without a model. Ollama is an optional upgrade,
-    // not an installation prerequisite.
+    // Retained for compatibility with older settings; v1 does not expose this
+    // keyless route in the browser-extension model picker.
     enabled: false,
   },
   openai: {
     id: 'openai',
-    model: 'gpt-6-luna',
+    model: 'gpt-4o-mini',
     baseUrl: 'https://api.openai.com',
     enabled: false,
   },
@@ -60,7 +60,7 @@ export const DEFAULT_PROVIDERS: Record<ProviderId, ProviderSettings> = {
   },
   openrouter: {
     id: 'openrouter',
-    model: 'openrouter/free',
+    model: 'openai/gpt-4o-mini',
     baseUrl: 'https://openrouter.ai/api',
     enabled: false,
   },
@@ -290,7 +290,7 @@ class OpenAiCompatibleProvider implements ModelProvider {
       }, HEALTH_CHECK_TIMEOUT_MS);
       const available = listedModelIds(body);
       if (this.id === 'openrouter' && normalizeModelId(this.settings.model) === 'openrouter/free') {
-        return { ok: true, message: 'OpenRouter is connected. The free model router is ready.' };
+        return { ok: true, message: 'OpenRouter is connected.' };
       }
       return modelIsListed(this.settings.model, available)
         ? { ok: true, message: `${this.settings.model} is ready.` }

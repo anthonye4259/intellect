@@ -17,9 +17,9 @@
 - [x] Browser and phone actions for opening sources, researching topics, and preparing email/calendar drafts without silently submitting them.
 - [x] One-time Chrome Browser Awareness setup with all-tab registration, activation of existing tabs, SPA navigation detection, pause/resume, exclusions, and permission-revocation handling.
 - [x] Grounded conversation with the current page, personalized plain-language explanations, verified citations, follow-up prompts, and recent-turn context.
-- [x] Guided no-owner-cost model setup for Gemini Free, OpenRouter Free, and local Ollama using user-owned credentials.
+- [x] Guided bring-your-own-key model setup for OpenAI, Anthropic, Gemini, and OpenRouter.
 - [x] Granola-style native Mac intelligence desk with local clipboard/selection analysis and explicit source conversation.
-- [x] Mac Keychain storage for user-owned Gemini/OpenRouter keys, local Ollama routing, source redaction, citation verification, and browser-companion handoff.
+- [x] Mac Keychain storage for user-owned provider keys, source redaction, citation verification, and browser-companion handoff.
 - [x] Loopback-only Mac–Chrome bridge that sends the current extracted tab to the native Mac desk with one local permission approval.
 - [x] Local next-steps inbox: turn an insight into a note or task, mark tasks done, and keep the workspace in encrypted browser sync.
 - [x] Optional daily reading digest: summarize recently analyzed content into a local note with action points, relevance-based “you may have missed” items, and source links; email remains a reviewed Gmail draft.

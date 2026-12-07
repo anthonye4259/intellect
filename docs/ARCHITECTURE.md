@@ -16,8 +16,7 @@ flowchart LR
   R -->|"below threshold"| S["Silence"]
   R -->|"top passages only"| I["Intelligence engine"]
   U --> I
-  I --> L["Ollama"]
-  I --> O["Opt-in cloud provider"]
+  I --> O["User-owned API-key provider"]
   I --> G["Grounding validator"]
   G --> X["Highlights and insights"]
   X --> A["Guarded action planner"]
@@ -79,7 +78,7 @@ The provider contract exposes `generate` and `healthCheck`. Adapters exist for:
 
 Provider configuration is data, not branching inside the intelligence engine. This keeps future local runtimes or hosted gateways additive.
 
-The default distribution has no shared inference credential. A user can connect Gemini's free tier, an OpenRouter free route, local Ollama, or another supported bring-your-own-key provider. Keys remain outside exports and encrypted sync.
+The default distribution has no shared inference credential. A user connects OpenAI, Anthropic, Google Gemini, or OpenRouter with their own API key. Keys remain outside exports and encrypted sync.
 
 ## Storage
 
@@ -102,7 +101,7 @@ The sync server is intentionally content-blind. It implements create/get/compare
 
 - Chrome provides the richest in-page experience, including dynamic social-feed highlights.
 - The phone PWA provides immediate installability, offline local analysis, a saved feed, Android share target, and the same encrypted sync.
-- The macOS intelligence desk provides hotkey, clipboard, and user-invoked Accessibility selection analysis; an optional loopback-only bridge accepts the current extracted Chrome tab on `127.0.0.1:42817`. Optional conversation routes explicitly submitted context to a user-owned Gemini/OpenRouter key or local Ollama. Cloud credentials live in macOS Keychain, and returned quotes are verified locally before display.
+- The macOS intelligence desk provides hotkey, clipboard, and user-invoked Accessibility selection analysis; an optional loopback-only bridge accepts the current extracted Chrome tab on `127.0.0.1:42817`. Optional conversation routes explicitly submitted context to a user-owned provider key. Cloud credentials live in macOS Keychain, and returned quotes are verified locally before display.
 - Native iOS source provides Share Sheet text/URL intake, Vision OCR for explicitly shared screenshots, and App Intents. It does not attempt a forbidden system-wide overlay.
 
 ## Cross-platform contracts

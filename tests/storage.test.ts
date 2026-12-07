@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 describe('browser settings persistence', () => {
   it('defaults to automatic awareness and migrates older unmarked settings', () => {
     expect(DEFAULT_SETTINGS.autoAnalyze).toBe(true);
+    expect(DEFAULT_SETTINGS.activeProvider).toBe('openai');
+    expect(normalizeSettings({ activeProvider: 'ollama' }).activeProvider).toBe('openai');
     expect(normalizeSettings({ autoAnalyze: false }).autoAnalyze).toBe(true);
     expect(normalizeSettings({ autoAnalyze: false, autoAnalyzeConfigured: true }).autoAnalyze).toBe(false);
     expect(DEFAULT_SETTINGS.automaticMemoryEnabled).toBe(true);

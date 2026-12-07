@@ -2,7 +2,7 @@
 
 Intellect is an open-source, local-first AI reading and information notetaker for Chrome on a laptop. It learns an editable description of what matters to a person, notices the few source-backed details that connect to it, and explains both **why it noticed something** and **how it could affect them**—then helps keep the next step in view.
 
-The current Chrome build (0.9.18) focuses on a simple Chrome-first workflow: relevant pages can show one small anchored signal while quiet pages stay empty, and high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, an action point when one is supported, and the exact source. In automatic Assist or Focus mode, Intellect locally detects one high-confidence jargon-heavy passage and, when a model is connected, places a small plain-English summary beside its source. You can also select any technical passage yourself; Intellect defines the key terms and keeps the exact source passage underlined while you read. When a page explicitly names a person who is relevant to your profile, Intellect can suggest whether to message, connect, or follow, subtly underlines the exact evidence passage in the page, carries verified identity from article authors and LinkedIn/X/social profile headings, opens a verified profile link, copies a reviewable note, or saves the recommendation locally. It never infers identity from a face or sends outreach. Notes can be edited, copied in bulk, emailed as a reviewed Gmail digest, or kept entirely local.
+The current Chrome build (0.9.19) focuses on a simple Chrome-first workflow: relevant pages can show one small anchored signal while quiet pages stay empty, and high-confidence signals can land in the local **Next steps** inbox with a summary, why it matters, possible help or risk, an action point when one is supported, and the exact source. In automatic Assist or Focus mode, Intellect locally detects one high-confidence jargon-heavy passage and, when a model is connected, places a small plain-English summary beside its source. You can also select any technical passage yourself; Intellect defines the key terms and keeps the exact source passage underlined while you read. When a page explicitly names a person who is relevant to your profile, Intellect can suggest whether to message, connect, or follow, subtly underlines the exact evidence passage in the page, carries verified identity from article authors and LinkedIn/X/social profile headings, opens a verified profile link, copies a reviewable note, or saves the recommendation locally. It never infers identity from a face or sends outreach. Notes can be edited, copied in bulk, emailed as a reviewed Gmail digest, or kept entirely local.
 
 > Understand the individual, not just the content—and protect their attention when nothing matters.
 
@@ -19,12 +19,12 @@ Intellect is intentionally persona-neutral: it is for startup professionals, fou
 - Article, job, research, company, document, PDF text layer, and generic-page extraction.
 - Separate impact cards for evidence, personal connection, plausible effect, affected areas, urgency, confidence, and suggested next step.
 - A page-aware conversation in the overlay: ask anything about the current tab, get a plain-language answer, see why it matters to you, and inspect verified exact-quote citations.
-- One-click setup choices for Gemini's free tier, OpenRouter free routes, or fully local Ollama. Every user supplies their own access, so the open-source project does not carry a shared model bill.
+- A clear bring-your-own-key setup for OpenAI, Anthropic, Google Gemini, or OpenRouter. Every user supplies their own access, so the open-source project does not carry a shared model bill.
 - Quiet, Assist, and Focus attention modes; Quiet leaves the page clean and keeps a recap only.
 - Deterministic local relevance before any optional model call, including a valid “nothing needs you here” result.
 - Natural-language onboarding, editable confirmed profile, saved insights, quiet memory notes in the **Next steps** inbox, reviewable memory proposals, export, and complete deletion. Quiet memory is on by default after automatic awareness is approved, writes only high-confidence source-backed notes, and never becomes confirmed profile context without approval.
 - Optional daily reading digest that turns recently analyzed pages into one local note with what stood out, action points, relevance-based “you may have missed” suggestions, and source links. Email remains a reviewed Gmail draft; nothing is sent silently.
-- Keyless local action planning with allowlisted tools for source opening, web research, email drafts, and calendar drafts.
+- Guarded local action planning with allowlisted tools for source opening, web research, email drafts, and calendar drafts.
 - A review checkpoint before account drafts, plus a visible local action history. Sending, purchasing, publishing, deleting, and account changes are not exposed as tools.
 
 ### Laptop
@@ -39,7 +39,7 @@ The current release is intentionally Chrome-only. Phone, Safari, native desktop,
 - AES-GCM encryption in the client; the server stores only an opaque ciphertext envelope and never receives the decryption secret.
 - Conflict-safe revisions, local/remote merge, delete tombstones, private pairing links, disconnect, and permanent remote-vault deletion.
 - Self-hostable Node server and Docker image; no account, telemetry, advertising, or hosted dependency.
-- Ollama, OpenAI-compatible APIs, Anthropic, Gemini, and OpenRouter are optional upgrades. The free local path is the default.
+- OpenAI-compatible APIs, Anthropic, Gemini, and OpenRouter are supported. Users provide their own API key; Intellect never bundles a shared credential.
 
 ## Fastest way to use it
 
@@ -51,9 +51,9 @@ Start with the [guided Chrome install page](https://anthonye4259.github.io/intel
 
 1. Download and unzip the `*-chrome.zip` asset from the latest GitHub release.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
-3. Pin Intellect, enter one sentence about what matters to you, choose **Save & enable awareness**, and approve Chrome’s one-time website-access prompt.
+3. Pin Intellect, enter one sentence about what matters to you, connect your API key in **Model & API key**, choose **Save & enable awareness**, and approve Chrome’s one-time website-access prompt.
 
-No Terminal, account, model download, or API key is needed. Store publication will reduce this to one click.
+No Terminal or Intellect account is needed. A user-owned API key is required before automatic awareness and model-written explanations can start. Store publication will reduce installation to one click.
 
 After automatic awareness is enabled, Intellect quietly writes high-confidence relevant pages as physical, source-backed notes in **Next steps**. You can pause **Quiet memory** in Privacy at any time. Chat, email, and other conversation domains are excluded from automatic memory capture by default.
 
@@ -79,11 +79,7 @@ Automatic analysis begins only after the user chooses **Enable automatic awarene
 
 ## Free and paid models
 
-Local relevance and source highlights run immediately without a key. Chat, jargon explanations, and deeper summaries require each user to connect a model; the maintainer does not carry a shared inference bill:
-
-- Ollama is free and local, but requires a separate model download and enough disk/RAM.
-- Gemini has a user-owned free tier, subject to Google's current limits and data-use terms.
-- OpenRouter exposes user-owned free routes, subject to provider availability and rate limits.
+Local relevance and source matching run immediately. Automatic awareness, chat, jargon explanations, and deeper summaries require each user to connect a model with their own API key; the maintainer does not carry a shared inference bill.
 - OpenAI and Anthropic remain optional bring-your-own-key choices.
 
 Cloud keys default to browser-session storage and are excluded from sync, exports, logs, prompts, and ordinary settings. Remembering a key is an explicit opt-in.

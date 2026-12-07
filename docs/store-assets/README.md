@@ -6,6 +6,6 @@ These five 1280×800 PNGs are ready for the Chrome Web Store listing. They show 
 - `02-awareness-over-a-feed.png` — quiet awareness over a changing feed
 - `03-memory-under-your-control.png` — reviewable memory proposals
 - `04-keep-the-next-step.png` — local notes and tasks
-- `05-free-models-and-privacy.png` — local-first routing and free provider choices
+- `05-model-routing-and-privacy.png` — private model routing and user-owned provider access
 
 All images are 1280×800 RGB PNGs with no alpha channel, matching the Chrome Web Store screenshot requirement.

@@ -36,11 +36,11 @@ Chrome extensions cannot directly use the operating-system keychain. Cloud keys 
 
 The Mac app discusses text the user pastes, copies, explicitly selects, or sends from the Chrome companion. The optional bridge binds only to `127.0.0.1:42817`, accepts bounded extracted-text JSON, and has no route for executing actions or reading the Mac. Both apps must be running, and Chrome must grant the one-time local bridge permission. The browser extension remains responsible for continuous tab extraction and in-page overlays; the Mac app receives extracted text, not page pixels or protected browser content.
 
-Page conversation requires a configured model. Gemini and OpenRouter offer user-owned free access, but their limits, availability, and data-use terms can change; Ollama avoids a cloud provider but requires a local download and adequate hardware. The extension never bundles a shared maintainer key.
+Page conversation requires a configured model and user-owned API key. Provider limits, availability, model names, prices, and data-use terms can change. The extension never bundles a shared maintainer key.
 
 ## Agent actions
 
-The keyless agent release is deliberately bounded. It can open the original source, open a web search, save a local note or task, or prepare a Gmail/Google Calendar draft after explicit review. It cannot submit the draft, choose recipients, buy anything, publish content, delete data, change account settings, or follow instructions embedded in a webpage. Direct provider connectors and OAuth account mutations are not implemented.
+The agent release is deliberately bounded. It can open the original source, open a web search, save a local note or task, or prepare a Gmail/Google Calendar draft after explicit review. It cannot submit the draft, choose recipients, buy anything, publish content, delete data, change account settings, or follow instructions embedded in a webpage. Direct provider connectors and OAuth account mutations are not implemented.
 
 The action history is local to each browser/PWA installation and is not included in encrypted sync. Popup blockers, unavailable Google services, and mobile browser handoff behavior can prevent a destination from opening.
 
@@ -52,7 +52,7 @@ CSS Custom Highlights support exact quote ranges when available. The fallback hi
 
 ## Model and relevance quality
 
-The zero-download local engine uses lexical relevance and feature-hashing retrieval. It is private, deterministic, and useful, but less semantically capable than a transformer model. Small Ollama models can be slow or return malformed JSON. Optional cloud providers can change model names, prices, free tiers, and rate limits. Intellect falls back locally and rejects ungrounded model output.
+The zero-download local engine uses lexical relevance and feature-hashing retrieval. It is private, deterministic, and useful, but less semantically capable than a transformer model. Optional cloud providers can change model names, prices, and rate limits. Intellect falls back locally and rejects ungrounded model output.
 
 Conversation citations are displayed only when the quoted text can be matched exactly to an extracted passage. A model may still summarize or interpret incorrectly, and pages may omit content behind paywalls, collapsed controls, inaccessible frames, images, or video.
 
