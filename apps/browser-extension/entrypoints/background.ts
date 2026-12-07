@@ -498,15 +498,20 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
     if (!mayAnalyzeUrl(request.url, settings.siteAccess, 'manual')) {
       return { ok: false, error: 'This site is blocked in privacy settings.', code: 'SITE_NOT_ALLOWED' };
     }
-    if (provider) {
-      const usage = await getDailyUsage();
-      if (usage.calls >= settings.maxModelCallsPerDay) {
-        return {
-          ok: false,
-          error: `Daily cloud-model limit reached (${settings.maxModelCallsPerDay}).`,
-          code: 'DAILY_LIMIT',
-        };
-      }
+    if (!provider) {
+      return {
+        ok: false,
+        error: 'Connect an AI provider and API key in Intelligence settings to simplify selected text.',
+        code: 'MODEL_REQUIRED',
+      };
+    }
+    const usage = await getDailyUsage();
+    if (usage.calls >= settings.maxModelCallsPerDay) {
+      return {
+        ok: false,
+        error: `Daily cloud-model limit reached (${settings.maxModelCallsPerDay}).`,
+        code: 'DAILY_LIMIT',
+      };
     }
     const explanation = await explainSelection(
       request.selection,
@@ -529,6 +534,14 @@ async function handleRequest(request: RuntimeRequest): Promise<RuntimeResponse> 
           ? 'Automatic analysis is not allowed for this site.'
           : 'This site is blocked in privacy settings.',
       code: 'SITE_NOT_ALLOWED',
+    };
+  }
+
+  if (request.intent === 'automatic' && !provider) {
+    return {
+      ok: false,
+      error: 'Connect an AI provider and API key in Intelligence settings before enabling automatic awareness.',
+      code: 'MODEL_REQUIRED',
     };
   }
 
