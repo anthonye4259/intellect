@@ -2,17 +2,11 @@
 
 The source release is functional but has not received an independent security, privacy, or accessibility audit.
 
-## Phone overlays and native apps
+## Current distribution
 
-iOS does not let a normal third-party app continuously inspect or draw above X, Instagram, iMessage, or other native apps. Intellect does not claim otherwise. On iPhone it uses a PWA, native Share Sheet, explicitly selected screenshots, App Intents, and eventually a packaged Safari Web Extension. A system-wide invisible monitoring layer would violate the platform security model and user expectations.
+The supported public product is the Chrome extension on macOS, Windows, and Linux. Phone, Safari, native Mac, and native iOS clients are not part of the current release, so this build does not claim system-wide overlays, iMessage access, screen reading outside Chrome, or app-store distribution on those platforms.
 
-Android’s PWA Share Target is supported by installed Chromium-based browsers; iOS home-screen web apps do not expose the same reliable system share-target behavior. iPhone users can paste into the PWA immediately, while the native Share Extension requires a signed container app.
-
-## Apple tooling and distribution
-
-Full Xcode is required to compile, sign, simulate, or install the native iPhone targets because Command Line Tools do not contain the iOS SDK. Sideloading still requires Apple code signing; a free personal team may require periodic reinstalling. TestFlight, App Store distribution, stable entitlements, and notarization require publisher-owned Apple credentials.
-
-The tagged Mac artifact is universal for Intel and Apple Silicon on macOS 12+. Tagged releases are signed and notarized by GitHub Actions when the repository's Apple signing secrets are configured; local builds are ad-hoc signed. Accessibility selection access is optional and must be granted once in System Preferences. Some apps do not expose selected text or bounds through Accessibility, in which case clipboard analysis remains the fallback.
+Chrome still limits access to protected pages such as `chrome://` URLs, the Chrome Web Store, extension pages, inaccessible embedded frames, canvas pixels, and DRM video. A future phone or native client would need to follow each platform's permission and sharing model rather than attempting an invisible system-wide monitor.
 
 ## Browser permissions
 
@@ -24,17 +18,15 @@ The optional local quiet recap uses Chrome's `alarms` and `notifications` permis
 
 ## Sync credentials and hosting
 
-The server cannot decrypt data, but a pairing link contains both bearer token and decryption secret. Anyone who obtains it can read and overwrite the encrypted vault. Chrome stores it in session storage by default; background sync after restart requires explicit browser-local persistence. The phone PWA necessarily stores its pairing credentials inside that web app’s local browser storage.
+The server cannot decrypt data, but a pairing link contains both bearer token and decryption secret. Anyone who obtains it can read and overwrite the encrypted vault. Chrome stores it in session storage by default; background sync after restart requires explicit browser-local persistence.
 
 The bundled server is not a turnkey public SaaS. Cross-device use needs an HTTPS deployment with a persistent volume, backups, and proxy-level abuse controls. The local `127.0.0.1` server is reachable only from the same computer.
 
-Native Mac and native iOS clients do not yet implement the shared encrypted protocol. Extension and phone PWA are the current interoperable sync clients.
+The Chrome extension is the current supported sync client. A future client must implement the same encrypted protocol before it is advertised as interoperable.
 
 ## API keys
 
-Chrome extensions cannot directly use the operating-system keychain. Cloud keys are session-only by default. “Remember this key” stores it in extension-local browser storage and is explicitly less secure than a system keychain. Keys are never synced. The Mac client stores explicitly supplied cloud keys in macOS Keychain; the native iPhone client still exposes only free deterministic local analysis.
-
-The Mac app discusses text the user pastes, copies, explicitly selects, or sends from the Chrome companion. The optional bridge binds only to `127.0.0.1:42817`, accepts bounded extracted-text JSON, and has no route for executing actions or reading the Mac. Both apps must be running, and Chrome must grant the one-time local bridge permission. The browser extension remains responsible for continuous tab extraction and in-page overlays; the Mac app receives extracted text, not page pixels or protected browser content.
+Chrome extensions cannot directly use the operating-system keychain. Cloud keys are session-only by default. “Remember this key” stores it in extension-local browser storage and is explicitly less secure than a system keychain. Keys are never synced.
 
 Page conversation requires a configured model and user-owned API key. Provider limits, availability, model names, prices, and data-use terms can change. The extension never bundles a shared maintainer key.
 
@@ -42,7 +34,7 @@ Page conversation requires a configured model and user-owned API key. Provider l
 
 The agent release is deliberately bounded. It can open the original source, open a web search, save a local note or task, or prepare a Gmail/Google Calendar draft after explicit review. It cannot submit the draft, choose recipients, buy anything, publish content, delete data, change account settings, or follow instructions embedded in a webpage. Direct provider connectors and OAuth account mutations are not implemented.
 
-The action history is local to each browser/PWA installation and is not included in encrypted sync. Popup blockers, unavailable Google services, and mobile browser handoff behavior can prevent a destination from opening.
+The action history is local to each browser installation and is not included in encrypted sync. Popup blockers or unavailable Google services can prevent a destination from opening.
 
 ## Extraction and highlights
 
@@ -60,4 +52,4 @@ Plausible effects are clearly labeled as personalized interpretation, not fact o
 
 ## Release validation
 
-Automated tests cover extraction, relevance, privacy, grounding, providers, encryption, merge semantics, and the sync server. The production browser and PWA bundles compile locally. Swift sources parse and the native Mac app compiles on the current machine. The iOS workflow must run on GitHub’s Xcode-equipped macOS runner after publication; device behavior, Share Sheet presentation, App Intent discovery, signing, and store review require Apple infrastructure.
+Automated tests cover extraction, relevance, privacy, grounding, providers, encryption, merge semantics, and the sync server. The production Chrome bundle and sync server compile locally. Phone and native client behavior are outside the current release validation surface.

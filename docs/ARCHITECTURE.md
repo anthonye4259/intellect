@@ -64,13 +64,12 @@ The extension exposes a small, hard-coded action registry. Page text cannot sele
 
 The browser builds a 256-dimensional feature-hashing embedding entirely on-device and stores it in IndexedDB. This provides small, deterministic retrieval with no model download or network call. It is intentionally lighter than a transformer embedding model; the interface can be replaced later without changing the intelligence engine.
 
-All repositories depend on a minimal asynchronous `KeyValueStore`. Chrome supplies one adapter now; Tauri can add a SQLite implementation and iOS can add a SQLite/Core Data bridge without changing the profile schema.
+All repositories depend on a minimal asynchronous `KeyValueStore`. Chrome supplies the current production adapter; future clients can add SQLite or Core Data without changing the profile schema.
 
 ## Model abstraction
 
 The provider contract exposes `generate` and `healthCheck`. Adapters exist for:
 
-- Ollama `/api/chat`;
 - OpenAI-compatible Chat Completions;
 - Anthropic Messages;
 - Gemini `generateContent`;
@@ -99,13 +98,11 @@ The sync server is intentionally content-blind. It implements create/get/compare
 
 ## Client surfaces
 
-- Chrome provides the richest in-page experience, including dynamic social-feed highlights.
-- The phone PWA provides immediate installability, offline local analysis, a saved feed, Android share target, and the same encrypted sync.
-- The macOS intelligence desk provides hotkey, clipboard, and user-invoked Accessibility selection analysis; an optional loopback-only bridge accepts the current extracted Chrome tab on `127.0.0.1:42817`. Optional conversation routes explicitly submitted context to a user-owned provider key. Cloud credentials live in macOS Keychain, and returned quotes are verified locally before display.
-- Native iOS source provides Share Sheet text/URL intake, Vision OCR for explicitly shared screenshots, and App Intents. It does not attempt a forbidden system-wide overlay.
+- Chrome is the current production surface and provides the richest in-page experience, including dynamic social-feed highlights.
+- Future phone and native clients should reuse the same profile, privacy, grounding, and provider contracts; they are not part of the current public distribution.
 
 ## Cross-platform contracts
 
-Desktop and iOS clients must reuse the profile, privacy, relevance, model-provider, and intelligence packages. A context adapter may omit DOM selectors but must preserve stable passage IDs and source text so grounding remains enforceable.
+Future desktop and mobile clients must reuse the profile, privacy, relevance, model-provider, and intelligence packages. A context adapter may omit DOM selectors but must preserve stable passage IDs and source text so grounding remains enforceable.
 
 Swift integration can initially call the TypeScript engine through a local service or port the JSON schemas behind a compatibility test suite. The long-term shared core may move deterministic processing to Rust if native clients justify it; the current TypeScript contract is the behavioral source of truth.

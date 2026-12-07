@@ -34,7 +34,7 @@ Required production properties:
 - a persistent volume mounted at `/data`;
 - backups of the encrypted data directory;
 - request and bandwidth limits at the proxy;
-- `INTELLECT_SYNC_ALLOWED_ORIGINS` restricted to the published PWA and extension origins when practical;
+- `INTELLECT_SYNC_ALLOWED_ORIGINS` restricted to the published extension origin when practical;
 - health checks against `/health`.
 
 Environment variables:
