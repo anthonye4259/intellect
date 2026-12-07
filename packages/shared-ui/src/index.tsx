@@ -10,16 +10,17 @@ export function LogoMark({ size = 32 }: { size?: number }) {
         display: 'inline-grid',
         placeItems: 'center',
         borderRadius: Math.round(size * 0.31),
-        background: 'linear-gradient(145deg, #26231f, #0d0c0b)',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,.16), 0 8px 24px rgba(0,0,0,.18)',
-        color: '#f4efe5',
+        background: '#ffffff',
+        border: '1px solid rgba(0,0,0,.12)',
+        boxShadow: '0 5px 14px rgba(0,0,0,.10)',
+        color: '#1d1d1f',
         fontSize: Math.round(size * 0.48),
         fontWeight: 650,
         letterSpacing: '-0.08em',
         lineHeight: 1,
       }}
     >
-      ◇
+      I
     </span>
   );
 }

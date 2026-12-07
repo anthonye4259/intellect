@@ -21,7 +21,7 @@ import { sendRuntimeMessage } from '../lib/messages';
 import { getSettings, type AppSettings } from '../lib/storage';
 
 const CSS = `
-  :host { all: initial; color-scheme: light dark; }
+  :host { all: initial; color-scheme: light; }
   *, *::before, *::after { box-sizing: border-box; }
   button { font: inherit; }
   .ia-launcher {
@@ -147,35 +147,13 @@ const CSS = `
   .ia-term-list { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
   .ia-term-list li { color: #5c544b; font-size: 12px; line-height: 1.45; }
   .ia-term-list strong { color: #29241f; }
-  @media (prefers-color-scheme: dark) {
-    .ia-panel { color: #ece7df; background: rgba(28,26,23,.985); border-color: rgba(255,255,255,.1); }
-    .ia-header { border-color: rgba(255,255,255,.08); } .ia-title span, .ia-muted { color: #a9a097; }
-    .ia-icon-btn { color: #aba198; } .ia-icon-btn:hover { background: rgba(255,255,255,.07); color: #fff; }
-    .ia-hero h2, .ia-card h3, .ia-empty h2 { color: #f3eee7; } .ia-hero p, .ia-card p, .ia-empty p { color: #aaa198; }
-    .ia-score { background: conic-gradient(#c99356 var(--score), #47413b 0); } .ia-score::before { background: #1c1a17; }
-    .ia-card { background: #24211e; border-color: rgba(255,255,255,.09); box-shadow: none; }
-    .ia-context-card { background: #302c27; border-color: rgba(255,255,255,.09); } .ia-context-heading strong { color: #eee8e0; } .ia-context-type { color: #e1c399; background: #4a3c2d; } .ia-context-meta span { color: #c9beb3; background: #24211e; } .ia-page-actions { border-color: rgba(255,255,255,.08); }
-    .ia-quote { color: #b7ada2 !important; } .ia-action, .ia-status { color: #c2b8ad !important; background: #312d29; }
-    .ia-agent { border-color: rgba(255,255,255,.08); } .ia-agent-item { background: #2d2925; border-color: rgba(255,255,255,.08); } .ia-agent-item strong { color: #eee8e0; } .ia-agent-confirm { background: #463721; color: #f0d5ad; }
-    .ia-impact { color: #ddd3c8 !important; background: #302a24; } .ia-meta span { background: #39332e; color: #c9beb3; }
-    .ia-button { background: #eee7dd; color: #201d19; } .ia-button.secondary { background: #37322d; color: #d6cdc3; }
-    .ia-empty-icon { background: #302c27; } .ia-divider { background: rgba(255,255,255,.08); }
-    .ia-chat-shell { background: rgba(28,26,23,.985); border-color: rgba(255,255,255,.08); }
-    .ia-chat-prompt, .ia-chat-bubble { background: #312d29; border-color: rgba(255,255,255,.08); color: #c9beb3; }
-    .ia-chat-form, .ia-chat-message[data-role="assistant"] .ia-chat-bubble { background: #24211e; border-color: rgba(255,255,255,.09); color: #e5ddd4; }
-    .ia-chat-form textarea { color: #eee8e0; } .ia-chat-send { background: #eee7dd; color: #201d19; }
-    .ia-chat-thread h2 { color: #f3eee7; } .ia-chat-source, .ia-chat-meta, .ia-chat-note { color: #a9a097; }
-    .ia-chat-followups button { border-color: rgba(255,255,255,.1); color: #c9beb3; }
-    .ia-inline-signal { color: #f5f5f7; background: rgba(44,44,46,.96); border-color: rgba(41,151,255,.3); }
-    .ia-inline-signal span { color: #98989d; }
-  }
   @media (prefers-reduced-motion: reduce) { .ia-panel, .ia-launcher { transition: none; } .ia-spinner { animation-duration: 1.5s; } }
 
   /* Quiet, system-native visual language: one primary action, progressive disclosure for the rest. */
   :host {
     --ia-blue: #0071e3;
     --ia-blue-soft: #e8f2ff;
-    --ia-bg: #f5f5f7;
+    --ia-bg: #ffffff;
     --ia-surface: #ffffff;
     --ia-ink: #1d1d1f;
     --ia-muted: #6e6e73;
@@ -184,7 +162,7 @@ const CSS = `
   }
   .ia-launcher {
     width: 44px; height: 44px; right: 20px; bottom: 20px; border-radius: 14px;
-    color: #fff; background: var(--ia-ink); box-shadow: 0 8px 24px rgba(0,0,0,.18);
+    color: var(--ia-ink); background: var(--ia-surface); border: 1px solid var(--ia-line); box-shadow: 0 8px 24px rgba(0,0,0,.18);
   }
   .ia-launcher:hover { box-shadow: 0 10px 28px rgba(0,0,0,.22); }
   .ia-launcher:focus-visible, button:focus-visible { outline-color: rgba(0,113,227,.45); }
@@ -196,7 +174,7 @@ const CSS = `
     backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
   }
   .ia-header { height: 58px; padding: 0 15px; border-color: var(--ia-soft-line); }
-  .ia-mark { width: 30px; height: 30px; border-radius: 9px; color: #fff; background: var(--ia-ink); font-size: 15px; }
+  .ia-mark { width: 30px; height: 30px; border-radius: 9px; color: var(--ia-ink); background: var(--ia-surface); border: 1px solid var(--ia-line); font-size: 15px; font-weight: 700; }
   .ia-title strong { color: var(--ia-ink); font-size: 13px; }
   .ia-title span, .ia-muted { color: var(--ia-muted); }
   .ia-icon-btn { color: var(--ia-muted); border-radius: 9px; }
@@ -264,18 +242,6 @@ const CSS = `
   .ia-empty-icon { background: var(--ia-blue-soft); color: var(--ia-blue); }
   .ia-empty h2 { font-size: 20px; }
 
-  @media (prefers-color-scheme: dark) {
-    :host { --ia-blue: #2997ff; --ia-blue-soft: #173451; --ia-bg: #1c1c1e; --ia-surface: #2c2c2e; --ia-ink: #f5f5f7; --ia-muted: #98989d; --ia-line: rgba(255,255,255,.14); --ia-soft-line: rgba(255,255,255,.09); }
-    .ia-panel { background: color-mix(in srgb, var(--ia-bg) 94%, transparent); box-shadow: 0 18px 55px rgba(0,0,0,.48); }
-    .ia-score { background: conic-gradient(var(--ia-blue) var(--score), #454548 0); }
-    .ia-score::before { background: var(--ia-bg); }
-    .ia-button.secondary { color: var(--ia-ink); background: #3a3a3c; }
-    .ia-button.secondary:hover { background: #48484a; }
-    .ia-status.warning { color: #ffd18a; background: #49361e; }
-    .ia-chat-bubble { color: var(--ia-ink); background: #3a3a3c; }
-    .ia-inline-signal { color: var(--ia-ink); background: rgba(44,44,46,.96); border-color: rgba(41,151,255,.35); }
-    .ia-inline-signal span { color: var(--ia-muted); }
-  }
 `;
 
 function escapeHtml(value: string): string {
@@ -480,15 +446,15 @@ export default defineContentScript({
     shadow.innerHTML = `
       <style>${CSS}</style>
       <div class="ia-marker-layer" aria-label="Intellect highlights"></div>
-      <button class="ia-launcher" aria-label="Open Intellect"><span aria-hidden="true">◇</span></button>
+      <button class="ia-launcher" aria-label="Open Intellect"><span aria-hidden="true">I</span></button>
       <aside class="ia-panel" data-open="false" role="dialog" aria-modal="false" aria-hidden="true" aria-label="AI productivity panel" inert>
         <header class="ia-header">
-          <span class="ia-mark" aria-hidden="true">◇</span>
+          <span class="ia-mark" aria-hidden="true">I</span>
           <div class="ia-title"><strong>Intellect</strong><span>${escapeHtml(document.title || location.hostname)}</span></div>
           <button class="ia-icon-btn ia-settings" aria-label="Open settings">···</button>
           <button class="ia-icon-btn ia-close" aria-label="Close panel">×</button>
         </header>
-        <main class="ia-body" aria-live="polite"><div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">◇</div><h2>Quiet intelligence</h2><p>See the few things on this page that connect to your goals and interests.</p><button class="ia-button ia-analyze">Analyze this page</button></div></div></main>
+        <main class="ia-body" aria-live="polite"><div class="ia-empty"><div class="ia-empty-inner"><div class="ia-empty-icon">I</div><h2>Quiet intelligence</h2><p>See the few things on this page that connect to your goals and interests.</p><button class="ia-button ia-analyze">Analyze this page</button></div></div></main>
         <footer class="ia-chat-shell">
           <div class="ia-chat-prompts" aria-label="Suggested questions">
             <button class="ia-chat-prompt" type="button" data-chat-prompt="Explain this simply.">Explain simply</button>
@@ -510,8 +476,8 @@ export default defineContentScript({
     pageHighlightStyle.textContent = `
       ::highlight(intellect-relevant) {
         color: inherit;
-        background-color: rgba(224, 174, 101, .34);
-        text-decoration: underline 2px rgba(174, 109, 44, .58);
+        background-color: rgba(0, 113, 227, .17);
+        text-decoration: underline 2px rgba(0, 113, 227, .72);
         text-underline-offset: 2px;
       }
       ::highlight(intellect-citation) {
@@ -528,8 +494,8 @@ export default defineContentScript({
       }
       ::highlight(intellect-contact) {
         color: inherit;
-        background-color: rgba(125, 95, 255, .12);
-        text-decoration: underline 2px rgba(125, 95, 255, .60);
+        background-color: rgba(0, 113, 227, .12);
+        text-decoration: underline 2px rgba(0, 113, 227, .60);
         text-underline-offset: 3px;
       }
     `;
