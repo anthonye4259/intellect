@@ -1,4 +1,4 @@
-import { browserAwarenessSettings, hasBrowserAwarenessAccess, hostPatterns, passiveAccessPatterns } from '../apps/browser-extension/lib/permissions';
+import { browserAwarenessSettings, hasBrowserAwarenessAccess, hostPatterns, isSafeProviderBaseUrl, passiveAccessPatterns } from '../apps/browser-extension/lib/permissions';
 import { DEFAULT_SETTINGS } from '../apps/browser-extension/lib/storage';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +11,13 @@ afterEach(() => {
 });
 
 describe('runtime website permissions', () => {
+  it('only permits encrypted remote model endpoints', () => {
+    expect(isSafeProviderBaseUrl('https://api.example.com/v1')).toBe(true);
+    expect(isSafeProviderBaseUrl('http://127.0.0.1:11434')).toBe(true);
+    expect(isSafeProviderBaseUrl('http://example.com')).toBe(false);
+    expect(isSafeProviderBaseUrl('not-a-url')).toBe(false);
+  });
+
   it('turns an allow-list into scoped Chrome match patterns', () => {
     expect(hostPatterns('https://example.com/private')).toEqual([
       'http://example.com/*',

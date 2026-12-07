@@ -7,6 +7,20 @@ const PASSIVE_SCRIPT_ID = 'intellect-passive-access-v1';
 const CONTENT_SCRIPT_FILE = 'content-scripts/content.js';
 export const ALL_WEB_ORIGINS = ['http://*/*', 'https://*/*'];
 
+/**
+ * Remote model traffic must be encrypted. Plain HTTP is only accepted for a
+ * model server running on this device, where it never leaves the local host.
+ */
+export function isSafeProviderBaseUrl(value: string): boolean {
+  try {
+    const url = new URL(value.trim());
+    const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    return url.protocol === 'https:' || (url.protocol === 'http:' && localHost);
+  } catch {
+    return false;
+  }
+}
+
 export async function requestMacBridgeAccess(): Promise<boolean> {
   if (await chrome.permissions.contains({ origins: [MAC_BRIDGE_ORIGIN] })) return true;
   return chrome.permissions.request({ origins: [MAC_BRIDGE_ORIGIN] });
@@ -26,6 +40,7 @@ export function hostPatterns(value: string): string[] {
 
 export function providerOriginPattern(provider: ProviderSettings): string | undefined {
   if (!provider.enabled) return undefined;
+  if (!isSafeProviderBaseUrl(provider.baseUrl)) return undefined;
   try {
     const origin = new URL(provider.baseUrl).origin;
     return `${origin}/*`;

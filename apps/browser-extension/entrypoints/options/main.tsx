@@ -9,6 +9,7 @@ import { CONNECTOR_DEFINITIONS } from '../../lib/connectors';
 import {
   enableBrowserAwareness,
   hasBrowserAwarenessAccess,
+  isSafeProviderBaseUrl,
   requestRequiredOrigins,
   revokeAllOptionalOrigins,
   activateExistingWebTabs,
@@ -430,10 +431,8 @@ function App() {
       setNotice({ tone: 'error', text: 'Add a model name before saving provider settings.' });
       return false;
     }
-    try {
-      new URL(baseUrl);
-    } catch {
-      setNotice({ tone: 'error', text: 'Use a complete provider URL, including https:// or http://.' });
+    if (!isSafeProviderBaseUrl(baseUrl)) {
+      setNotice({ tone: 'error', text: 'Use an HTTPS provider URL. HTTP is allowed only for a local model server.' });
       return false;
     }
     const bounded = (value: number, minimum: number, maximum: number, fallback: number) => Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback;
@@ -535,6 +534,11 @@ function App() {
     setApiKey('');
     setRememberKey(false);
     setKeyConfigured(false);
+    setBrowserAwarenessActive(false);
+    // Keep keyless local relevance and the manual panel available on existing
+    // tabs; the background runtime will simply refuse model-backed requests
+    // until a new key is connected.
+    await syncPassiveContentRegistration(next);
     await clearAnalysisCache();
     setNotice({ tone: 'success', text: 'The provider key was forgotten on this browser.' });
   };

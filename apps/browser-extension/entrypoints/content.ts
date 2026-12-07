@@ -241,6 +241,9 @@ const CSS = `
   .ia-chat-message[data-role="assistant"] .ia-chat-bubble { color: var(--ia-ink); background: var(--ia-surface); border-color: var(--ia-line); }
   .ia-empty-icon { background: var(--ia-blue-soft); color: var(--ia-blue); }
   .ia-empty h2 { font-size: 20px; }
+  .ia-spinner { border-color: #dfe4ea; border-top-color: var(--ia-blue); }
+  .ia-selection { border-left-color: #b8d8ff; color: var(--ia-muted); }
+  .ia-chat-source { border-left-color: #b8d8ff; color: var(--ia-muted); }
 
 `;
 
@@ -660,7 +663,7 @@ export default defineContentScript({
         citationFlashTimer = window.setTimeout(() => {
           delete target?.dataset.intellectCitation;
           if (hadPersistentFallback) {
-            target?.style.setProperty('background-image', 'linear-gradient(180deg, transparent 72%, rgba(221, 174, 105, .28) 72%)', 'important');
+            target?.style.setProperty('background-image', 'linear-gradient(180deg, transparent 72%, rgba(0, 113, 227, .28) 72%)', 'important');
           } else {
             target?.style.removeProperty('background-image');
             target?.style.removeProperty('border-radius');
@@ -836,7 +839,7 @@ export default defineContentScript({
           element.dataset.intellectHighlight = 'true';
           element.style.setProperty(
             'background-image',
-            'linear-gradient(180deg, transparent 72%, rgba(221, 174, 105, .28) 72%)',
+            'linear-gradient(180deg, transparent 72%, rgba(0, 113, 227, .28) 72%)',
             'important',
           );
           element.style.setProperty('border-radius', '3px', 'important');
@@ -877,7 +880,7 @@ export default defineContentScript({
           element.dataset.intellectContact = 'true';
           element.style.setProperty(
             'background-image',
-            'linear-gradient(180deg, transparent 72%, rgba(125, 95, 255, .22) 72%)',
+            'linear-gradient(180deg, transparent 72%, rgba(0, 113, 227, .20) 72%)',
             'important',
           );
           element.style.setProperty('border-radius', '3px', 'important');

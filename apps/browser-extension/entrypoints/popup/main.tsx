@@ -92,13 +92,14 @@ function App() {
     void Promise.all([getSettings(), memory.getProfile(), getDailyUsage(), memory.listRecords(), memory.listWorkspaceItems()]).then(([loadedSettings, profile, loadedUsage, records, workspaceItems]) => {
       setSettings(loadedSettings);
       void hasProviderKey(loadedSettings.activeProvider).then((hasKey) => {
-        setModelConfigured(loadedSettings.providerSettings[loadedSettings.activeProvider].enabled && hasKey);
+        const configured = loadedSettings.providerSettings[loadedSettings.activeProvider].enabled && hasKey;
+        setModelConfigured(configured);
+        void hasBrowserAwarenessAccess(loadedSettings).then((hasAccess) => setAwarenessActive(configured && hasAccess));
       });
       setProfileReady(hasProfileContext(profile));
       setUsage(loadedUsage);
       setPendingMemoryCount(records.filter((record) => record.status === 'inferred').length);
       setOpenWorkspaceCount(workspaceItems.filter((item) => item.status === 'open').length);
-      void hasBrowserAwarenessAccess(loadedSettings).then(setAwarenessActive);
     });
   }, []);
 

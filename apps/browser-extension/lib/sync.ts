@@ -39,7 +39,10 @@ const memory = new PersonalMemoryRepository(new ChromeStorageStore());
 
 function normalizeServerUrl(value: string): string {
   const url = new URL(value.trim());
-  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Sync server must use HTTP or HTTPS.');
+  const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && localHost)) {
+    throw new Error('Sync servers must use HTTPS. HTTP is allowed only for a local server.');
+  }
   return url.origin;
 }
 
