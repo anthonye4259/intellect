@@ -80,6 +80,8 @@ const CSS = `
   .ia-score span { position: relative; }
   .ia-hero h2 { font: 600 20px/1.16 ui-serif, Georgia, serif; letter-spacing: -.02em; margin: 1px 0 7px; color: #221f1b; }
   .ia-hero p, .ia-muted { margin: 0; color: #6f665d; }
+  .ia-quick-takeaways { margin: 0 0 14px; padding: 10px 13px 10px 28px; border: 1px solid rgba(25,112,255,.18); border-radius: 12px; background: rgba(25,112,255,.045); color: #3e4d66; font-size: 12px; line-height: 1.45; }
+  .ia-quick-takeaways li + li { margin-top: 5px; }
   .ia-card { border: 1px solid rgba(90,72,52,.14); border-radius: 16px; background: #fffefa; padding: 14px; margin: 11px 0; box-shadow: 0 3px 12px rgba(70,55,36,.035); }
   .ia-context-card { border: 1px solid rgba(90,72,52,.14); border-radius: 16px; background: #f5f1ea; padding: 13px; margin: 12px 0 14px; }
   .ia-context-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -185,6 +187,7 @@ const CSS = `
   .ia-hero h2, .ia-empty h2, .ia-chat-thread h2 { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif; color: var(--ia-ink); }
   .ia-hero h2 { font-size: 19px; letter-spacing: -.025em; }
   .ia-hero p, .ia-card p, .ia-empty p { color: var(--ia-muted); }
+  .ia-quick-takeaways { color: var(--ia-ink); border-color: rgba(30,102,255,.2); background: rgba(30,102,255,.055); }
   .ia-score { width: 48px; height: 48px; background: conic-gradient(var(--ia-blue) var(--score), #dfe4ea 0); }
   .ia-score::before { background: var(--ia-bg); }
   .ia-card, .ia-context-card { border-color: var(--ia-line); border-radius: 14px; background: var(--ia-surface); box-shadow: 0 2px 10px rgba(0,0,0,.035); }
@@ -1128,8 +1131,9 @@ export default defineContentScript({
           </article>`).join('')}</section>`
         : '';
       body.innerHTML = `
-        <div class="ia-kicker">For you</div>
+        <div class="ia-kicker">${result.status === 'summary' ? 'Quick read' : 'For you'}</div>
         <div class="ia-hero"><div><h2>${escapeHtml(compactText(result.summary, 260))}</h2><p>${escapeHtml(compactText(result.strongestReason, 220))}</p></div></div>
+        ${result.quickTakeaways?.length ? `<ul class="ia-quick-takeaways">${result.quickTakeaways.slice(0, 3).map((takeaway) => `<li>${escapeHtml(compactText(takeaway, 220))}</li>`).join('')}</ul>` : ''}
         ${result.provider.warning ? `<div class="ia-status warning">${escapeHtml(result.provider.warning)}</div>` : ''}
         ${cards}
         ${contactCard}

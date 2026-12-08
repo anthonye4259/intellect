@@ -415,7 +415,7 @@ function App() {
           <section className="screen signal-screen">
             <div className="hero">
               <p className="eyebrow">Share from anywhere</p>
-              <h1>{analysis?.status === 'relevant' ? 'Here’s what affects you.' : analysis?.status === 'quiet' ? 'Nothing needs you here.' : 'What should you notice?'}</h1>
+              <h1>{analysis?.status === 'relevant' ? 'Here’s what affects you.' : analysis?.status === 'summary' ? 'Quick read.' : analysis?.status === 'quiet' ? 'Nothing needs you here.' : 'What should you notice?'}</h1>
               <p>{analysis?.summary ?? 'Send a post, message, article, or screenshot text here. The important part is separated from the noise.'}</p>
             </div>
 
@@ -427,6 +427,12 @@ function App() {
             </div>}
 
             {analysis?.status === 'quiet' && <div className="quiet-card"><span>✓</span><h2>Attention protected</h2><p>{analysis.strongestReason}</p><button className="secondary" onClick={() => setAnalysis(undefined)}>Analyze something else</button></div>}
+
+            {analysis?.status === 'summary' && <div className="results">
+              <div className="result-meta"><span>Long post summary</span><span>{analysis.provider.used ? analysis.provider.id : 'Private local'}</span></div>
+              {analysis.quickTakeaways?.map((takeaway, index) => <article className="insight-card" key={`${index}-${takeaway}`}><div className="insight-top"><span>{index + 1}</span></div><p>{takeaway}</p></article>)}
+              <button className="new-analysis" onClick={() => setAnalysis(undefined)}>＋ Analyze something else</button>
+            </div>}
 
             {analysis?.status === 'relevant' && <div className="results">
               <div className="result-meta"><span>Relevance {analysis.relevanceScore}/100</span><span>{analysis.provider.used ? analysis.provider.id : 'Private local'}</span></div>

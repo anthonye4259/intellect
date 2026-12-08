@@ -45,6 +45,45 @@ const contactContext: ExtractedPageContext = {
 };
 
 describe('intelligence engine grounding', () => {
+  it('summarizes a long social post even when it is not personally relevant', async () => {
+    const longPost = 'The final mile of AI implementation is where unrealized value is created. '.repeat(22).trim();
+    const provider: ModelProvider = {
+      id: 'gemini',
+      healthCheck: async () => ({ ok: true, message: 'ready' }),
+      generate: async () => ({
+        provider: 'gemini',
+        model: 'gemini-2.5-flash-lite',
+        text: JSON.stringify({
+          summary: 'The post argues that AI value depends on turning raw capability into measurable business outcomes.',
+          takeaways: [
+            'The author calls this gap between capability and results the final mile.',
+            'Implementation requires matching use cases to the right delivery model.',
+          ],
+        }),
+      }),
+    };
+
+    const result = await analyzePage({
+      ...context,
+      url: 'https://x.com/businessbarista/status/123456789',
+      title: 'Long AI implementation thread',
+      pageType: 'social',
+      passages: [{
+        id: 'social-long',
+        selector: '[data-testid="tweetText"]',
+        tagName: 'div',
+        kind: 'social-post',
+        position: 0,
+        text: longPost,
+      }],
+    }, createEmptyProfile('2026-01-01T00:00:00.000Z'), { provider });
+
+    expect(result.status).toBe('summary');
+    expect(result.summary).toContain('measurable business outcomes');
+    expect(result.quickTakeaways).toHaveLength(2);
+    expect(result.insights).toEqual([]);
+  });
+
   it('accepts model insights only when the source quote exists', async () => {
     const provider: ModelProvider = {
       id: 'ollama',

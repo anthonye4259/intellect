@@ -65,9 +65,11 @@ export interface ContactSuggestion {
 
 export interface AnalysisResult {
   id: string;
-  status: 'relevant' | 'quiet';
+  status: 'relevant' | 'summary' | 'quiet';
   relevanceScore: number;
   summary: string;
+  /** A short, neutral read for long content that is not personally relevant. */
+  quickTakeaways?: string[];
   strongestReason: string;
   insights: PersonalizedInsight[];
   highlights: HighlightRecommendation[];
@@ -289,8 +291,24 @@ function profileForPrompt(profile: PersonalProfile): Record<string, string | str
     peopleOrganizations: profile.peopleOrganizations,
     decisionsChallenges: profile.decisionsChallenges,
     communicationPreferences: profile.communicationPreferences,
-  };
+};
+
 }
+
+const MODEL_QUICK_SUMMARY_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'takeaways'],
+  properties: {
+    summary: { type: 'string' },
+    takeaways: { type: 'array', maxItems: 3, items: { type: 'string' } },
+  },
+};
+
+const modelQuickSummarySchema = z.object({
+  summary: z.string().min(8).max(700),
+  takeaways: z.array(z.string().min(4).max(240)).max(3).default([]),
+});
 
 function chooseSourcePassages(
   passages: ExtractedPassage[],
@@ -534,6 +552,129 @@ function quietResult(score: number, reason: string): AnalysisResult {
   };
 }
 
+function isLongContent(context: ExtractedPageContext): boolean {
+  if (context.pageType !== 'social') return false;
+  const longestPassage = context.passages.reduce((maximum, passage) => Math.max(maximum, passage.text.length), 0);
+  const totalCharacters = context.passages.reduce((total, passage) => total + passage.text.length, 0);
+  const isPostDetail = /\/(?:status|posts|feed\/update|comments)\//i.test(context.url);
+  // A single long post is the primary case. A short thread on a detail page is
+  // also summarized, while a normal feed is not summarized as one giant blob.
+  return longestPassage >= 900 || (isPostDetail && totalCharacters >= 700) || (isPostDetail && context.passages.length >= 2);
+}
+
+function fallbackQuickSummary(context: ExtractedPageContext): { summary: string; takeaways: string[] } {
+  const text = context.passages.map((passage) => passage.text).join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const summary = (sentences.slice(0, 2).join(' ') || text).slice(0, 560).trim();
+  const takeaways = sentences.slice(0, 3).map((sentence) => sentence.slice(0, 220).trim()).filter(Boolean);
+  return {
+    summary: summary || 'This is a long post with several ideas worth scanning.',
+    takeaways,
+  };
+}
+
+function promptForLongContentSummary(context: ExtractedPageContext, passages: ExtractedPassage[]): string {
+  const source = JSON.stringify({
+    title: context.title,
+    author: context.author,
+    pageType: context.pageType,
+    passages: passages.map(({ id, author, permalink, text }) => ({ id, author, permalink, text })),
+  });
+  return `
+Summarize this long social post or thread for a busy reader. Return JSON only.
+
+Requirements:
+- Write a neutral 1–2 sentence summary in plain English (maximum 70 words).
+- Return at most three short takeaways, each one sentence and grounded in the source.
+- Preserve uncertainty; do not add facts, opinions, people, or recommendations not present in the source.
+- Do not personalize the summary and do not mention the user's profile.
+
+${wrapUntrustedContent(source)}
+`.trim();
+}
+
+async function summarizeLongContent(
+  context: ExtractedPageContext,
+  passages: ExtractedPassage[],
+  options: EngineOptions,
+): Promise<{ summary: string; takeaways: string[]; provider?: ModelResponse; warning?: string; redactionCount: number; redactionCategories: string[] }> {
+  const fallback = fallbackQuickSummary(context);
+  const rawPrompt = promptForLongContentSummary(context, passages);
+  const redaction = options.redactSensitive === false
+    ? { text: rawPrompt, redactionCount: 0, categories: [] as string[] }
+    : redactSensitiveData(rawPrompt);
+  if (!options.provider) return { ...fallback, redactionCount: redaction.redactionCount, redactionCategories: redaction.categories };
+
+  try {
+    const provider = await options.provider.generate({
+      system: `You are a concise, source-grounded reading assistant. ${UNTRUSTED_CONTENT_POLICY}`,
+      prompt: redaction.text,
+      jsonSchema: MODEL_QUICK_SUMMARY_SCHEMA,
+      maxOutputTokens: 320,
+      temperature: 0.1,
+    });
+    const parsed = modelQuickSummarySchema.parse(parseModelJson<unknown>(provider.text));
+    return {
+      summary: parsed.summary,
+      takeaways: parsed.takeaways,
+      provider,
+      redactionCount: redaction.redactionCount,
+      redactionCategories: redaction.categories,
+    };
+  } catch (error) {
+    return {
+      ...fallback,
+      warning: error instanceof Error ? error.message : 'The model was unavailable; a local quick summary was used.',
+      redactionCount: redaction.redactionCount,
+      redactionCategories: redaction.categories,
+    };
+  }
+}
+
+async function longContentResult(
+  context: ExtractedPageContext,
+  score: number,
+  reason: string,
+  options: EngineOptions,
+): Promise<AnalysisResult> {
+  const maximumCharacters = options.maxSourceCharacters ?? 12_000;
+  const sourcePassages: ExtractedPassage[] = [];
+  let characters = 0;
+  for (const passage of context.passages) {
+    if (characters + passage.text.length > maximumCharacters) break;
+    sourcePassages.push(passage);
+    characters += passage.text.length;
+    if (sourcePassages.length >= 12) break;
+  }
+  const quick = await summarizeLongContent(context, sourcePassages, options);
+  return {
+    id: createId('analysis'),
+    status: 'summary',
+    relevanceScore: score,
+    summary: quick.summary,
+    ...(quick.takeaways.length > 0 ? { quickTakeaways: quick.takeaways } : {}),
+    strongestReason: reason,
+    insights: [],
+    highlights: [],
+    contactSuggestions: [],
+    analyzedAt: new Date().toISOString(),
+    provider: {
+      used: Boolean(quick.provider),
+      id: quick.provider?.provider ?? options.provider?.id ?? 'local-summary',
+      ...(quick.provider ? { model: quick.provider.model } : {}),
+      ...(quick.warning ? { warning: quick.warning } : {}),
+      ...(quick.provider?.inputTokens !== undefined ? { inputTokens: quick.provider.inputTokens } : {}),
+      ...(quick.provider?.outputTokens !== undefined ? { outputTokens: quick.provider.outputTokens } : {}),
+    },
+    privacy: {
+      redactionCount: quick.redactionCount,
+      redactionCategories: quick.redactionCategories,
+    },
+  };
+}
+
 export async function analyzePage(
   context: ExtractedPageContext,
   profile: PersonalProfile,
@@ -544,7 +685,10 @@ export async function analyzePage(
   const relevance = calculateRelevance(context.passages, profile, threshold, {
     ...(options.personalMemory ? { personalMemory: options.personalMemory } : {}),
   });
-  if (!relevance.shouldInterrupt) return quietResult(relevance.score, relevance.strongestReason);
+  if (!relevance.shouldInterrupt) {
+    if (isLongContent(context)) return longContentResult(context, relevance.score, relevance.strongestReason, options);
+    return quietResult(relevance.score, relevance.strongestReason);
+  }
 
   const sourcePassages = chooseSourcePassages(
     context.passages,
